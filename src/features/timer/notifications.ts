@@ -52,13 +52,15 @@ export type SessionReminder = {
  */
 export async function scheduleSessionReminders(reminders: SessionReminder[]): Promise<void> {
   const Notifications = loadNotifications();
-  if (!Notifications) return;
-  if (!supported) return;
+  // No phone notifications here (Expo Go on Android): the app shows the popup itself while open.
+  if (!Notifications || !supported) return scheduleInAppReminders(reminders);
   try {
     await configure();
     await cancelWithPrefix(REMINDER_PREFIX);
     const { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') return;
+    // Notifications not allowed: same, the popup still shows while the app is open.
+    if (status !== 'granted') return scheduleInAppReminders(reminders);
+    scheduleInAppReminders([]); // the phone notification brings the popup (see configure)
     const now = Date.now();
     for (const r of reminders) {
       if (r.at <= now) continue;
@@ -72,6 +74,32 @@ export async function scheduleSessionReminders(reminders: SessionReminder[]): Pr
     console.warn('[notifications] reminders', e);
   }
 }
+/**
+ * Fallback when phone notifications can't be used (Expo Go on Android, or not allowed):
+ * timers that show areti's "Pomodoro in 5 minutes" popup at the right moment while the app is open.
+ * Rebuilt on every refresh (start-up, after a sync, after sessions change).
+ */
+let inAppTimers: ReturnType<typeof setTimeout>[] = [];
+const IN_APP_HORIZON = 24 * 60 * 60 * 1000; // only the next day; refreshed often anyway
+const IN_APP_GRACE = 2 * 60 * 1000; // timers paused in the background: skip popups that are this late
+
+function scheduleInAppReminders(reminders: SessionReminder[]) {
+  for (const t of inAppTimers) clearTimeout(t);
+  inAppTimers = [];
+  const now = Date.now();
+  for (const r of reminders) {
+    const wait = r.at - now;
+    if (wait <= 0 || wait > IN_APP_HORIZON) continue;
+    inAppTimers.push(
+      setTimeout(() => {
+        if (Date.now() - r.at > IN_APP_GRACE) return;
+        onReminderWhileOpen?.(r.title, r.body, Boolean(r.openPomodoro));
+        playChime(r.silent ? 'Silent' : r.sound, r.volume);
+      }, wait),
+    );
+  }
+}
+
 // Checked without loading expo-notifications; the package loads on first use.
 const supported = (Platform.OS === 'ios' || Platform.OS === 'android') && notificationsAvailable;
 let configured = false;

@@ -14,7 +14,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import migrations from '../../drizzle/migrations';
 import { startAutoSync } from '@/sync/sync';
 import { loadCachedRemoteSounds, refreshRemoteSounds } from '@/features/audio/remoteSounds';
@@ -92,12 +92,19 @@ useAutomaticSchedule(dbReady);
     });
     setOnPermissionGranted(() => void refreshSessionReminders());
     void refreshSessionReminders();
+    // Back in the app: set the reminders up again (the in-app popup timers pause in the background).
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshSessionReminders();
+    });
     // Not available in Expo Go on Android (loadNotifications returns null there).
     const tap = loadNotifications()?.addNotificationResponseReceivedListener((r) => {
       const data = r.notification.request.content.data as { kind?: string } | undefined;
       if (data?.kind === 'reminder') router.navigate('/pomodoro');
     });
-    return () => tap?.remove();
+    return () => {
+      tap?.remove();
+      appState.remove();
+    };
   }, [dbReady]);
   // The splash overlay stays on top (and hides the native splash) until it has faded out.
   const [splashDone, setSplashDone] = useState(false);
