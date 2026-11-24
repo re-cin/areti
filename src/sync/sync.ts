@@ -162,6 +162,10 @@ export async function clearLocalData() {
   pulling = true;
   try {
     for (const { table } of TABLES) await db.delete(table);
+    // Forget how far each table was synced too. Otherwise signing back in with the same account
+    // only downloads rows changed since the last sync, and older ones (past focus sessions, so the
+    // streak, subjects, exams…) never come back to this phone.
+    await Storage.removeByPrefix(SYNC_CURSOR_PREFIX);
   } finally {
     pulling = false;
   }
@@ -181,6 +185,8 @@ async function syncOnce(): Promise<SyncResult> {
   const userId = data.session?.user.id;
   if (!userId) return 'signed-out';
 
+  await repairOnce(userId);
+
   const started = Date.now();
   // All tables at the same time (each: upload, then download).
   await Promise.all(
@@ -194,9 +200,24 @@ async function syncOnce(): Promise<SyncResult> {
   return 'ok';
 }
 
+/** Sync cursors are kept as `areti.sync.<userId>.<table>.pushedUpTo / pulledUpTo`. */
+const SYNC_CURSOR_PREFIX = 'areti.sync.';
+
+/**
+ * One-time repair for phones that signed out and back in before clearLocalData reset the cursors:
+ * download everything once more (rows already here are only replaced by newer ones), which brings
+ * back missing focus sessions (the streak), subjects, exams and tasks.
+ */
+async function repairOnce(userId: string) {
+  const done = `areti.repair.fullPull.v1.${userId}`;
+  if (await Storage.getItem(done)) return;
+  for (const { table } of TABLES) await Storage.removeItem(`${SYNC_CURSOR_PREFIX}${userId}.${getTableName(table)}.pulledUpTo`);
+  await Storage.setItem(done, '1');
+}
+
 async function push({ table, conflict, updatedAt }: SyncedTable, userId: string) {
   const name = getTableName(table);
-  const cursorKey = `areti.sync.${userId}.${name}.pushedUpTo`;
+  const cursorKey = `${SYNC_CURSOR_PREFIX}${userId}.${name}.pushedUpTo`;
   let cursor = Number((await Storage.getItem(cursorKey)) ?? 0);
 
   for (;;) {
@@ -224,7 +245,7 @@ async function push({ table, conflict, updatedAt }: SyncedTable, userId: string)
 
 async function pull({ table, key, updatedAt }: SyncedTable, userId: string) {
   const name = getTableName(table);
-  const cursorKey = `areti.sync.${userId}.${name}.pulledUpTo`;
+  const cursorKey = `${SYNC_CURSOR_PREFIX}${userId}.${name}.pulledUpTo`;
   let cursor = (await Storage.getItem(cursorKey)) ?? '1970-01-01T00:00:00Z';
 
   for (;;) {
