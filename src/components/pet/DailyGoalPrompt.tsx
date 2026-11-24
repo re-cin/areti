@@ -28,9 +28,9 @@ export function DailyGoalPrompt() {
       message="Reti cheers you on as you get closer. You can change it in Settings until you start studying."
       onSave={async (minutes) => {
         try {
-          await saveTodayGoal(minutes);
-          setAnsweredDay(today);
-          updatePreferences({ dailyGoal: minutes / 60 }); // Settings › Preferences shows the same goal
+          const result = await saveTodayGoal(minutes, Date.now(), { dailyQuestion: true });
+          setAnsweredDay(today); // also when today's goal was already set (e.g. synced): just close
+          if (result === 'saved') updatePreferences({ dailyGoal: minutes / 60 }); // Settings › Preferences shows the same goal
         } catch (e) {
           showNotice({ title: "Couldn't save your goal", message: e instanceof Error ? e.message : String(e) });
         }

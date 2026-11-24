@@ -106,12 +106,23 @@ export async function loadGoalState(now = Date.now()): Promise<GoalState> {
  * Sets today's goal: the daily question, or a change from Settings. Refused (with the reason) when
  * Settings tries to change it after study time was logged today or after the second set today.
  */
-export async function saveTodayGoal(minutes: number, now = Date.now()): Promise<void> {
+export async function saveTodayGoal(
+  minutes: number,
+  now = Date.now(),
+  { dailyQuestion = false }: { dailyQuestion?: boolean } = {},
+): Promise<'saved' | 'already-set'> {
   const state = await loadGoalState(now);
+  // The daily question can be answered from an out-of-date screen, e.g. today's goal arrived by sync
+  // from another phone (or an earlier run) after the question opened. Today's goal exists: nothing to do.
+  if (dailyQuestion && !state.needsPrompt) {
+    bumpData(); // refresh the screens that still think the question is open
+    return 'already-set';
+  }
   if (!state.needsPrompt && state.lock) throw new Error(goalLockText(state.lock) ?? 'The goal is locked today.');
   const saved = await readSetting<GoalDay | null>(PET_SETTINGS.goalDay, null);
   const next = nextGoalDay(saved, state.today, minutes);
   await setPetSetting(PET_SETTINGS.dailyGoal, next.minutes);
   await setPetSetting(PET_SETTINGS.goalDay, next);
   bumpData();
+  return 'saved';
 }
