@@ -453,10 +453,12 @@ export async function regenerateSchedules(now = new Date()) {
  * Generates and saves the schedule. Premium is unlimited; a Free student uses one of their monthly
  * generations, which the server counts per account (GenerationLimitError / GenerationUnavailableError).
  */
-export async function saveStudySchedule(id: string, prefs: ExamPreferences) {
+export async function saveStudySchedule(id: string, prefs: ExamPreferences, options: { useGeneration?: boolean } = {}) {
   validate(prefs);
   if (!await getExam(id)) throw new Error('This exam no longer exists.');
-  if (generationsAreLimited(await getEntitlements())) await reserveGeneration();
+  // Editing the study dates of an existing plan (removing / adding a day) is a correction, not a new
+  // generation: it doesn't use one of a Free student's monthly generations (useGeneration: false).
+  if (options.useGeneration !== false && generationsAreLimited(await getEntitlements())) await reserveGeneration();
   const result = await persistSchedule(new Date(), { id, prefs });
   // Generated: from now on this exam has a study plan (scheduled like the others).
   const now = Date.now();

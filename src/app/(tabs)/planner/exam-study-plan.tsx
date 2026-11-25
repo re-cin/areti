@@ -118,14 +118,20 @@ export default function ExamStudyPlanScreen() {
   }, [id, loaded, prefs, version, access.loaded]);
 
   const cards = useMemo<StudyPlanCard[]>(() => {
-    // This Exam shows only this exam's sessions; All Exams shows every exam's.
-    const generated = preview.filter(session => session.date === selectedDate && (prefs.scope === 'all' || session.planId === exam?.id)).map((session, index) => {
-      const subject = byId.get(session.subjectId);
-      return { key: `${session.planId}:${session.date}:${index}`, title: labels[session.planId] ?? `${subject?.name ?? 'Subject'} study`,
-        subject: subject?.name ?? 'Subject', color: subject?.color ?? colors.exam,
-        startMinute: session.startMinute, endMinute: session.endMinute, blocks: session.blocks,
-        locked: protectedIds.includes(session.subjectId) };
-    });
+    // This Exam: every session of this exam, all days, in date order (each card shows its day).
+    // All Exams: the selected day's sessions of every exam, plus that day's own tasks.
+    const thisExam = prefs.scope === 'this';
+    const generated = preview
+      .filter(session => thisExam ? session.planId === exam?.id : session.date === selectedDate)
+      .sort((a, b) => a.date - b.date || a.startMinute - b.startMinute)
+      .map((session, index) => {
+        const subject = byId.get(session.subjectId);
+        return { key: `${session.planId}:${session.date}:${index}`, title: labels[session.planId] ?? `${subject?.name ?? 'Subject'} study`,
+          subject: subject?.name ?? 'Subject', color: subject?.color ?? colors.exam,
+          startMinute: session.startMinute, endMinute: session.endMinute, blocks: session.blocks,
+          locked: protectedIds.includes(session.subjectId), date: thisExam ? session.date : undefined };
+      });
+    if (thisExam) return generated;
     const manual = prefs.scope === 'all' ? todo.filter(task => task.source !== 'generated').map(task => {
       const subject = byId.get(task.subjectId);
       return { key: task.id, title: task.title, subject: subject?.name ?? 'Subject', color: subject?.color ?? colors.exam,
@@ -134,11 +140,11 @@ export default function ExamStudyPlanScreen() {
     return [...generated, ...manual].sort((a, b) => a.startMinute - b.startMinute);
   }, [preview, selectedDate, byId, labels, protectedIds, prefs.scope, todo, exam?.id]);
 
-  const persist = async (next: ExamPreferences, leave: boolean) => {
+  const persist = async (next: ExamPreferences, leave: boolean, options: { useGeneration?: boolean } = {}) => {
     if (!exam || saving) return;
     setSaving(true);
     try {
-      await saveStudySchedule(exam.id, next);
+      await saveStudySchedule(exam.id, next, options);
       setPrefs(next); setEditingDates(false); setPreviewError('');
       setStatus(access.tier === 'premium' ? 'Study schedule saved. Automatic updates are on.'
         : 'Study schedule saved. It stays as it is until you generate again.');
@@ -220,7 +226,7 @@ export default function ExamStudyPlanScreen() {
           } else { dateSelectedByUser.current = true; setSelectedDate(date); }
         },
         editDates: () => { setExcludedDraft([...prefs.excluded]); setEditingDates(true); },
-        cancelDates: () => setEditingDates(false), saveDates: () => void persist({ ...prefs, excluded: excludedDraft }, false),
+        cancelDates: () => setEditingDates(false), saveDates: () => void persist({ ...prefs, excluded: excludedDraft }, false, { useGeneration: false }), // a date correction: free
         pickStart: () => pickTime('start'), pickEnd: () => pickTime('end'),
         adjust: (key, direction) => setPrefs(p => {
           const limits = key === 'focusCount' ? [1, 8, 1] : key === 'focusMin' ? [5, 120, 5] : key === 'breakMin' ? [1, 60, 5] : key === 'longBreakMin' ? [30, 60, 5] : [p.focusMin, 720, p.focusMin];

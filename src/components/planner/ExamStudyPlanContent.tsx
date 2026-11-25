@@ -19,6 +19,8 @@ const difficultyOptions = [{ key: '1', label: 'Low' }, { key: '3', label: 'Mediu
 export type StudyPlanCard = {
   key: string; title: string; subject: string; color: string;
   startMinute: number; endMinute: number; blocks?: number; locked?: boolean;
+  /** Set on the This Exam list (all days): the session's day, shown on the card. */
+  date?: number;
 };
 type SettingKey = 'focusCount' | 'focusMin' | 'breakMin' | 'longBreakMin' | 'dailyGoalMin';
 export type ExamStudyPlanContentProps = {
@@ -157,17 +159,20 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
           <Text variant="caption" color={colors.terracottaDark} style={styles.countdown}>{daysLeft === 0 ? 'Exam today' : `Exam in\n${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`}</Text>
         </View>
 
-        {/* Session cards for the selected day: this exam's only on This Exam, every exam's on All Exams. */}
+        {/* This Exam: all of this exam's sessions (every day). All Exams: the selected day's sessions. */}
         {!p.editingDates && <View style={styles.sessionList}>
           {p.loadingPreview ? <Text variant="caption" style={styles.empty}>Updating schedule…</Text> : p.sessions.length ? p.sessions.map(session => <NeoBox key={session.key} shadow={false} offset={0} radius={12} backgroundColor={palette.surface} style={styles.session}>
             <View style={styles.sessionTime}><Text variant="captionStrong" style={styles.timeText}>{formatTime(session.startMinute, use24h)}</Text><Text variant="caption" style={styles.durationText}>{formatDuration(session.endMinute - session.startMinute)}</Text></View>
             <View style={[styles.sessionDetails, { borderLeftColor: session.color }]}>
+              {session.date !== undefined && <Text variant="captionStrong" style={styles.sessionDate}>{formatDate(session.date, dateFormat)}</Text>}
               <Text variant="smallStrong" numberOfLines={2} style={styles.sessionTitle}>{session.title}</Text>
               <View style={styles.row}><View style={[styles.sessionSubject, { backgroundColor: session.color }]}><Text variant="label" color={colors.white} style={styles.sessionSubjectText}>{session.subject}</Text></View>
                 {session.locked && <Text variant="caption" style={styles.durationText}>Fixed</Text>}
               </View>
             </View>
-          </NeoBox>) : <Text variant="caption" style={styles.empty}>{p.selectedDate === p.examDate ? 'Exam day. Your study sessions are scheduled before this date.' : 'No study sessions on this day. Select a purple date to view your plan.'}</Text>}
+          </NeoBox>) : <Text variant="caption" style={styles.empty}>{prefs.scope === 'this'
+            ? 'No study sessions for this exam yet. Tap Regenerate Schedule to plan them.'
+            : p.selectedDate === p.examDate ? 'Exam day. Your study sessions are scheduled before this date.' : 'No study sessions on this day. Select a purple date to view your plan.'}</Text>}
           {prefs.scope === 'all' && <Pressable onPress={actions.protectSubjects} style={styles.protectedRow} accessibilityRole="button">
             <Text variant="caption" style={[styles.quiet, styles.grow]}>Keep existing sessions in place{p.protectedCount ? ` (${p.protectedCount} subjects)` : ''}</Text><Icon name="chevronRight" size={15} color={palette.muted} />
           </Pressable>}
@@ -223,7 +228,7 @@ const styles = StyleSheet.create({
   day: { flex: 1, minWidth: 0, height: 40, borderWidth: 1, borderColor: palette.border, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface }, includedDay: { backgroundColor: palette.calendar }, examDay: { backgroundColor: palette.calendar }, selectedDay: { backgroundColor: palette.text, borderColor: palette.calendar, borderWidth: borders.thick }, excludedDay: { opacity: 0.55 }, otherMonthDay: { opacity: 0.35 }, examLabel: { fontSize: 7, lineHeight: 9, letterSpacing: 0 }, selectedDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: palette.surface, position: 'absolute', bottom: 5 },
   editFooter: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs }, smallButton: { backgroundColor: colors.welcomeTeal, borderWidth: borders.thin, borderColor: palette.border, borderRadius: radii.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, backgroundColor: colors.splash, borderRadius: spacing.xs, padding: spacing.md, marginBottom: spacing.xs }, summaryDate: { flex: 1, color: palette.muted, fontSize: 12 }, countdown: { fontSize: 11, lineHeight: 14, textAlign: 'right' },
-  sessionList: { gap: spacing.sm }, session: { flexDirection: 'row', alignItems: 'center', padding: spacing.sm, borderWidth: 1, borderColor: palette.border }, sessionTime: { width: 46, alignItems: 'center', paddingRight: spacing.sm }, timeText: { fontSize: 11 }, durationText: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, color: palette.muted }, sessionDetails: { flex: 1, borderLeftWidth: 3, paddingLeft: spacing.md, gap: spacing.xs }, sessionTitle: { fontSize: 12, lineHeight: 16 }, sessionSubject: { alignSelf: 'flex-start', borderRadius: radii.pill, borderWidth: 0.5, borderColor: palette.border, paddingHorizontal: spacing.xs + 2, paddingVertical: 1 }, sessionSubjectText: { fontSize: 8, lineHeight: 11, letterSpacing: 0.2 }, protectedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md, borderBottomWidth: 1, borderColor: palette.divider, gap: spacing.sm }, empty: { color: palette.muted, fontFamily: fonts.medium, fontSize: 12, paddingVertical: spacing.sm },
+  sessionList: { gap: spacing.sm }, session: { flexDirection: 'row', alignItems: 'center', padding: spacing.sm, borderWidth: 1, borderColor: palette.border }, sessionTime: { width: 46, alignItems: 'center', paddingRight: spacing.sm }, timeText: { fontSize: 11 }, durationText: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, color: palette.muted }, sessionDetails: { flex: 1, borderLeftWidth: 3, paddingLeft: spacing.md, gap: spacing.xs }, sessionTitle: { fontSize: 12, lineHeight: 16 }, sessionDate: { fontSize: 10, lineHeight: 13, color: palette.muted }, sessionSubject: { alignSelf: 'flex-start', borderRadius: radii.pill, borderWidth: 0.5, borderColor: palette.border, paddingHorizontal: spacing.xs + 2, paddingVertical: 1 }, sessionSubjectText: { fontSize: 8, lineHeight: 11, letterSpacing: 0.2 }, protectedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md, borderBottomWidth: 1, borderColor: palette.divider, gap: spacing.sm }, empty: { color: palette.muted, fontFamily: fonts.medium, fontSize: 12, paddingVertical: spacing.sm },
   range: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingTop: spacing.sm }, timePill: { paddingHorizontal: spacing.sm + 2, paddingVertical: spacing.sm }, warning: { color: colors.dangerDark, fontFamily: fonts.medium, fontSize: 11, lineHeight: 15 }, regenerate: { marginVertical: spacing.xs }, buttonFace: { paddingVertical: spacing.sm + 2, borderRadius: 14 },
   settingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderBottomWidth: 1, borderColor: palette.divider, paddingVertical: spacing.md }, settingValue: { width: 66, textAlign: 'center' }, additional: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.sm }, studyDay: { flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.border, borderRadius: radii.pill, height: 32 }, save: { marginTop: spacing.md, marginBottom: spacing.sm }, saveButtonFace: { paddingVertical: spacing.md, borderRadius: 15 },
 });
