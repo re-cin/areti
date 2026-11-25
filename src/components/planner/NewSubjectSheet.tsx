@@ -13,8 +13,8 @@ import {
   Animated,
   Alert,
   BackHandler,
+  Easing,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -36,6 +36,30 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
   const [progress] = useState(() => new Animated.Value(0));
   const [mounted, setMounted] = useState(visible);
   const [sheetH, setSheetH] = useState(520);
+  // Keyboard height: the sheet rides up on top of the keyboard instead of hiding under it.
+  // (KeyboardAvoidingView did nothing on Android in edge-to-edge mode, where the screen no longer
+  // shrinks for the keyboard.)
+  const [keyboardLift] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const move = (to: number, duration?: number) =>
+      Animated.timing(keyboardLift, {
+        toValue: to,
+        duration: duration ?? 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) =>
+      move(e.endCoordinates.height, ios ? e.duration : undefined),
+    );
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) =>
+      move(0, ios ? e.duration : undefined),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [keyboardLift]);
 
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(SUBJECT_COLORS[0]);
@@ -129,10 +153,9 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
         />
       </Animated.View>
 
-      <KeyboardAvoidingView
-        style={styles.kav}
+      <Animated.View
+        style={[styles.kav, { transform: [{ translateY: Animated.multiply(keyboardLift, -1) }] }]}
         pointerEvents="box-none"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Animated.View
           onLayout={(e) => setSheetH(e.nativeEvent.layout.height)}
@@ -268,7 +291,7 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
             />
           </View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </Animated.View>
 
       <SubjectColorModal
         visible={customColorOpen}
