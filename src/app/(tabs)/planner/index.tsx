@@ -32,7 +32,7 @@ import { borders, colors, spacing } from '@/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import Animated, {
   Easing,
@@ -51,7 +51,8 @@ import { use24Hour, usePreferences } from '@/features/preferences/preferencesSto
 const STRIP_INNER_H = 60; // one row of day cells: 54 tall + 3 margin above and below
 const CARD_CHROME = 11; // outline (1.5 x 2) + teal padding (4 x 2) around the calendar's cream track
 const BUTTONS_H = 100; // the Add Task / Set Exam bar drawn over the bottom of the screen
-const EXPAND_MS = 380;
+const EXPAND_MS = 420;
+const COLLAPSE_MS = 320;
 const loadExams = async () => examsQuery();
 const loadLabels = async () => getStudyPlanLabels();
 const loadExamState = async () => getExamCardState();
@@ -209,16 +210,18 @@ export default function PlannerScreen() {
     ),
   );
 
-  useEffect(() => {
-    progress.set(withTiming(expanded ? 1 : 0, { duration: EXPAND_MS, easing: Easing.out(Easing.cubic) }));
-  }, [expanded, progress]);
-
+  // Opens/closes the month. The animation starts on the tap itself (not after the screen re-renders),
+  // eases out softly when opening, and closes a little quicker.
   const toggleCalendar = () => {
-    if (!expanded) {
+    const open = !expanded;
+    progress.set(open
+      ? withTiming(1, { duration: EXPAND_MS, easing: Easing.bezier(0.22, 1, 0.36, 1) })
+      : withTiming(0, { duration: COLLAPSE_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }));
+    if (open) {
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       setVisibleMonth(selectedDate);
     }
-    setExpanded(!expanded);
+    setExpanded(open);
   };
 
   // Layout measurements for the sticky header and the cream sheet
@@ -238,10 +241,10 @@ export default function PlannerScreen() {
     height: interpolate(progress.get(), [0, 1], [STRIP_INNER_H, monthInnerH]),
   }));
   const weekRowStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.get(), [0, 0.35], [1, 0], Extrapolation.CLAMP),
+    opacity: interpolate(progress.get(), [0, 0.25], [1, 0], Extrapolation.CLAMP),
   }));
   const monthStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.get(), [0.1, 0.6], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(progress.get(), [0.15, 0.75], [0, 1], Extrapolation.CLAMP),
   }));
   const spacerStyle = useAnimatedStyle(() => ({ height: progress.get() * BUTTONS_H }));
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
@@ -251,7 +254,6 @@ export default function PlannerScreen() {
     setVisibleMonth(day);
     setSelected(new Set());
   };
-  const goToToday = () => selectDay(startOfDay(new Date()));
 
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
@@ -278,7 +280,6 @@ export default function PlannerScreen() {
               expanded={expanded}
               onPrev={() => (expanded ? setVisibleMonth(addMonths(visibleMonth, -1)) : selectDay(addDays(selectedDate, -7)))}
               onNext={() => (expanded ? setVisibleMonth(addMonths(visibleMonth, 1)) : selectDay(addDays(selectedDate, 7)))}
-              onToday={goToToday}
               onToggleCalendar={toggleCalendar}
             />
           </View>

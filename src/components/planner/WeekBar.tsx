@@ -3,20 +3,18 @@ import { Text } from '@/components/ui/Text';
 import { colors, spacing } from '@/theme';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-/** Week (or month) title with previous / next arrows, a "back to today" target and the calendar toggle. */
+/** Week (or month) title with previous / next arrows and the calendar toggle. */
 export function WeekBar({
   title,
   expanded,
   onPrev,
   onNext,
-  onToday,
   onToggleCalendar,
 }: {
   title: string;
   expanded: boolean;
   onPrev: () => void;
   onNext: () => void;
-  onToday: () => void;
   onToggleCalendar: () => void;
 }) {
   return (
@@ -31,9 +29,6 @@ export function WeekBar({
         </Pressable>
       </View>
       <View style={styles.weekIcons}>
-        <Pressable onPress={onToday} hitSlop={10} accessibilityRole="button" accessibilityLabel="Go to today">
-          <Ionicons name="locate-outline" size={18} color={colors.ink} />
-        </Pressable>
         <Pressable onPress={onToggleCalendar} hitSlop={10} accessibilityRole="button" accessibilityLabel={expanded ? 'Show week' : 'Show month'}>
           <Ionicons name={expanded ? 'calendar' : 'calendar-outline'} size={17} color={colors.ink} />
         </Pressable>
