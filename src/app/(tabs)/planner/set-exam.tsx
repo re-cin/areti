@@ -14,7 +14,7 @@ import { colors, spacing } from '@/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePreferences } from '@/features/preferences/preferencesStore';
 
@@ -98,7 +98,12 @@ export default function SetExamScreen() {
           <TextField value={name} onChangeText={setName} placeholder="e.g. Physics Finals" returnKeyType="done" />
           <View style={styles.subjectLabel}>
             <Text variant="smallStrong">Subject</Text>
-            <Pressable onPress={() => setNewSubjectOpen(true)} style={styles.newSub} accessibilityRole="button">
+            <Pressable
+              onPress={() => { Keyboard.dismiss(); setNewSubjectOpen(true); }}
+              hitSlop={12}
+              style={({ pressed }) => [styles.newSub, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Add a new subject">
               <Text variant="captionStrong" color={colors.tealText}>+  New Sub</Text>
             </Pressable>
           </View>
@@ -142,7 +147,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, lineHeight: 28, letterSpacing: 1 },
   form: { paddingHorizontal: spacing.xl, paddingTop: 16, gap: 6, flexGrow: 1 },
   subjectLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 },
-  newSub: { borderWidth: 1.5, borderColor: colors.inkSoft, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 3 },
+  newSub: { borderWidth: 1.5, borderColor: colors.inkSoft, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 7 },
   dateLabel: { marginTop: 12 },
   dateField: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderWidth: 1.5,
     borderColor: colors.inkSoft, borderRadius: 12, backgroundColor: colors.surface, paddingHorizontal: 15 },

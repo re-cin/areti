@@ -145,7 +145,9 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
   if (!mounted) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    // Top layer on both platforms: on Android, raised (elevated) things on the screen underneath,
+    // like Set Exam's buttons, would otherwise draw over the sheet and take its taps.
+    <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents="box-none">
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
         <Pressable
           style={[StyleSheet.absoluteFill, styles.backdrop]}
@@ -308,6 +310,7 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
 }
 
 const styles = StyleSheet.create({
+  layer: { zIndex: 1000, elevation: 1000 },
   backdrop: {
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
