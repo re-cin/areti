@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm';
 import { db } from '../client';
 import { newId } from '../id';
-import { plannedSessions, tasks } from '../schema';
+import { plannedSessions, settings, tasks } from '../schema';
 import { bumpData } from '@/stores/dataVersion';
 import { refreshSessionReminders } from '@/features/timer/reminders';
 
@@ -71,6 +71,27 @@ export async function deleteTask(id: string) {
   const now = Date.now();
   // Soft delete. Its Pomodoro session (if scheduled) goes too, so it leaves Upcoming Sessions on every phone.
   db.transaction(tx => {
+    const task = tx.select().from(tasks).where(eq(tasks.id, id)).get();
+    // A study-plan task (made from an exam's study plan): the plan has a total number of study blocks,
+    // and the automatic scheduler re-adds any that are missing, so a deleted one came back as a new task.
+    // Deleting it now skips those blocks: the plan's total goes down by what this session had left.
+    if (task?.source === 'generated' && task.planId) {
+      const session = tx.select().from(plannedSessions).where(eq(plannedSessions.id, id)).get();
+      const blocksLeft = session ? Math.max(0, session.blocks - session.completedBlocks) : 0;
+      const key = `exam-prefs:${task.planId}`;
+      const row = tx.select().from(settings).where(eq(settings.key, key)).get();
+      if (row && blocksLeft > 0) {
+        try {
+          const prefs = JSON.parse(row.value) as { totalBlocks?: number };
+          if (typeof prefs.totalBlocks === 'number') {
+            const value = JSON.stringify({ ...prefs, totalBlocks: Math.max(0, prefs.totalBlocks - blocksLeft) });
+            tx.update(settings).set({ value, updatedAt: now }).where(eq(settings.key, key)).run();
+          }
+        } catch {
+          // unreadable preferences: leave them; the scheduler validates its own input
+        }
+      }
+    }
     tx.update(tasks).set({ deletedAt: now, updatedAt: now }).where(eq(tasks.id, id)).run();
     tx.update(plannedSessions).set({ deletedAt: now, updatedAt: now })
       .where(and(or(eq(plannedSessions.id, id), eq(plannedSessions.planId, `task:${id}`)), isNull(plannedSessions.deletedAt))).run();
