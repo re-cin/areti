@@ -6,7 +6,7 @@ import { and, asc, eq, gte, isNull, lt } from 'drizzle-orm';
 import { DEFAULT_POMODORO } from '@/features/timer/pomodoroSettings';
 import { bumpData } from '@/stores/dataVersion';
 import { refreshSessionReminders } from '@/features/timer/reminders';
-import { generateSchedule, sessionMinutes, studyWindows, type BusyTime, type SchedulePlan, type WeeklySlot } from './engine';
+import { generateSchedule, sessionMinutes, type BusyTime, type SchedulePlan, type WeeklySlot } from './engine';
 import { cancelStudyPlanWork } from './studyPlanLifecycle';
 import { buildInsights, type PlanInsights } from './insights';
 import {
@@ -315,23 +315,14 @@ function calculate(now: Date, override?: { id: string; prefs: ExamPreferences })
       busy.push({ date: today, startMinute: currentMinute, endMinute: Math.min(1440, currentMinute + sessionMinutes(blocks, timer.cfg)), focusMinutes: blocks * timer.cfg.focusMin });
     }
   }
-  // A day can hold several Pomodoro sessions: each exam gets its own session's worth per day
-  // (its focus count x focus time, or its own daily goal), and together they only have to fit in
-  // the Preferences study slot. It used to be ONE session's worth shared by all exams, so with two
-  // exams a day stopped after a single 1 h 55 min set even when the slot had room for more.
-  // (Still a per-day amount, so a plan is spread over the days before the exam, not crammed in.)
-  // A removed day (or fewer days left) doesn't lose its blocks: an exam's daily amount is at least
-  // what its remaining blocks need over the study days still available before the exam, so they are
-  // redistributed as extra sessions on the other days. The Preferences study slots still cap each day.
+  // Each exam gets ONE study session a day (its focus count x focus time, or its own daily goal),
+  // repeated on every study day until the exam. Several exams can each have their session on the
+  // same day, as long as they fit in the Preferences study slot.
   const dailyGoalMin = plans
     .filter(plan => plan.examDate > now.getTime())
     .reduce((sum, plan) => {
       const p = prefs.get(plan.id)!;
-      const usual = p.dailyGoalMin ?? p.focusCount * p.focusMin;
-      let studyDays = 0;
-      for (let d = today; d < startOfDay(plan.examDate); d = addDays(d, 1)) if (studyWindows(plan, d).length > 0) studyDays++;
-      const needed = studyDays > 0 ? Math.ceil(plan.remainingBlocks / studyDays) * plan.focusMin : usual;
-      return sum + Math.max(usual, needed);
+      return sum + (p.dailyGoalMin ?? p.focusCount * p.focusMin);
     }, 0);
   const result = generateSchedule({ now, plans, busy, dailyGoalMin });
   return { ...result, prefs, old, allTasks, stored, retained, fixed, managedIds, exams, protectedSubjectIds, entitlements, autoRecovery };

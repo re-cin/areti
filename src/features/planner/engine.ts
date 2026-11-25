@@ -93,9 +93,19 @@ export function generateSchedule(input: { now: Date; plans: SchedulePlan[]; busy
         : []);
     let budget = Math.max(0, input.dailyGoalMin - occupied.reduce((sum, b) => sum + (b.focusMinutes ?? b.endMinute - b.startMinute), 0));
     const blocked = new Set<string>();
+    // One study session per exam per day: an exam's blocks today form a single unbroken Pomodoro
+    // set (at most its focus count). Its remaining blocks go to the following days, not to more
+    // sessions later the same day, so the slot isn't filled hour after hour with one exam.
+    const todayBlocks = new Map<string, number>();
+    const canStudyToday = (p: SchedulePlan) => {
+      const done = todayBlocks.get(p.id) ?? 0;
+      if (done === 0) return true;
+      const last = sessions[sessions.length - 1];
+      return previous?.id === p.id && last?.date === date && last.planId === p.id && done < Math.max(1, p.focusCount);
+    };
     while (true) {
       const candidates = plans.filter(p => eligible(p, date) && !blocked.has(p.id) && (remaining.get(p.id) ?? 0) > 0
-        && p.focusMin > 0 && p.focusMin <= 120 && p.focusMin <= budget).map(plan => {
+        && canStudyToday(p) && p.focusMin > 0 && p.focusMin <= 120 && p.focusMin <= budget).map(plan => {
         const previousCount = previous ? used.get(previous.id) ?? 0 : 0;
         const longBreak = !!previous && (continuous + plan.focusMin > 120 || previousCount % previous.focusCount === 0);
         const gap = previous ? longBreak ? Math.max(LONG_BREAK_MIN, previous.longBreakMin, plan.longBreakMin) : Math.max(previous.breakMin, plan.breakMin) : 0;
@@ -113,16 +123,24 @@ export function generateSchedule(input: { now: Date; plans: SchedulePlan[]; busy
         if (Number.isFinite(slot.start)) return true;
         blocked.add(slot.plan.id);
         return false;
-      }).sort((a, b) => Number(lastStudyDates.get(b.plan.id) === date) - Number(lastStudyDates.get(a.plan.id) === date)
+      }).sort((a, b) => Number((todayBlocks.get(b.plan.id) ?? 0) > 0) - Number((todayBlocks.get(a.plan.id) ?? 0) > 0) // finish the current set first
+        || Number(lastStudyDates.get(b.plan.id) === date) - Number(lastStudyDates.get(a.plan.id) === date)
         || a.start - b.start
         || (servedMinutes.get(a.plan.id) ?? 0) / shares.get(a.plan.id)! - (servedMinutes.get(b.plan.id) ?? 0) / shares.get(b.plan.id)!
         || a.plan.examDate - b.plan.examDate
         || a.plan.id.localeCompare(b.plan.id));
       if (!candidates.length) break;
-      const { plan, start, longBreak, gap } = candidates[0];
-      if (start - cursor >= LONG_BREAK_MIN) continuous = 0;
+      const { plan, start, gap } = candidates[0];
       const last = sessions[sessions.length - 1];
-      if (last?.date === date && last.planId === plan.id && !longBreak && start === cursor + gap) {
+      const continuing = (todayBlocks.get(plan.id) ?? 0) > 0;
+      // The set can't continue straight on (a commitment is in the way): today's session ends here.
+      if (continuing && start !== cursor + gap) {
+        blocked.add(plan.id);
+        continue;
+      }
+      if (start - cursor >= LONG_BREAK_MIN) continuous = 0;
+      todayBlocks.set(plan.id, (todayBlocks.get(plan.id) ?? 0) + 1);
+      if (continuing) {
         last.blocks++;
         last.endMinute = start + plan.focusMin;
       } else sessions.push({ planId: plan.id, subjectId: plan.subjectId, date, startMinute: start, endMinute: start + plan.focusMin, blocks: 1 });
