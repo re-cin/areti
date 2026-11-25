@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import migrations from '../../drizzle/migrations';
 import { startAutoSync } from '@/sync/sync';
-import { loadCachedRemoteSounds, refreshRemoteSounds } from '@/features/audio/remoteSounds';
+import { loadCachedRemoteSounds, refreshRemoteSounds, startLiveRemoteSounds } from '@/features/audio/remoteSounds';
 import { loadCachedPetContent, refreshPetContent } from '@/features/pet/customContent';
 import { refreshSessionReminders } from '@/features/timer/reminders';
 import { setOnPermissionGranted, setReminderPopup } from '@/features/timer/notifications';
@@ -59,8 +59,11 @@ useAutomaticSchedule(dbReady);
   useEffect(() => {
     if (!dbReady) return;
     void loadCachedRemoteSounds().then(() => refreshRemoteSounds()).catch(() => {});
+    // Music added on the admin site shows up live everywhere (no reload).
+    const stopLiveSounds = startLiveRemoteSounds();
     // Expressions and dialogue added by admins (admin site → Pet).
     void loadCachedPetContent().then(() => refreshPetContent()).catch(() => {});
+    return stopLiveSounds;
   }, [dbReady]);
 
   // Which page is showing, read by the reminder popup below.

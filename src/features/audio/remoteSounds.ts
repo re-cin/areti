@@ -1,10 +1,10 @@
+import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { deviceStorage } from '@/lib/storage';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 
 // Music added by admins on the admin website (Controls → Music). Rows live in
-// public.app_music, files in the public "music" Storage bucket. Only enabled ones are
-// readable by the app (row level security). The list is cached on the phone, so the
+// public.app_music, files in the public "music" Storage bucket. The app lists only enabled ones. The list is cached on the phone, so the
 // names still show offline; playing a sound streams it, so that part needs internet.
 
 export type RemoteSound = { title: string; url: string };
@@ -48,3 +48,31 @@ export const remoteBackgroundUrl = (name: string) =>
   useRemoteSounds.getState().background.find((s) => s.title === name)?.url ?? null;
 export const remoteNotificationUrl = (name: string) =>
   useRemoteSounds.getState().notification.find((s) => s.title === name)?.url ?? null;
+
+/**
+ * Keeps the admin's music live in every sound list (Pomodoro settings, Add Task, exam study plan):
+ * an upload, rename, switch on/off or delete on the admin site arrives within a second or two
+ * through Supabase Realtime, no reload needed. Also re-checks when the app comes back to the
+ * foreground. Call once at start-up; returns a stop function.
+ */
+export function startLiveRemoteSounds(): () => void {
+  if (!supabaseConfigured) return () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const refreshSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void refreshRemoteSounds().catch(() => {}), 300); // an upload changes a few things at once
+  };
+  const channel = supabase
+    .channel('app-music')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_music' }, refreshSoon)
+    .subscribe();
+  // Signing in (or out) changes what can be read: fetch again.
+  const auth = supabase.auth.onAuthStateChange(() => refreshSoon());
+  const app = AppState.addEventListener('change', (state) => state === 'active' && refreshSoon());
+  return () => {
+    clearTimeout(timer);
+    auth.data.subscription.unsubscribe();
+    app.remove();
+    void supabase.removeChannel(channel);
+  };
+}

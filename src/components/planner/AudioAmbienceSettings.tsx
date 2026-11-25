@@ -1,11 +1,10 @@
 import { Dropdown } from '@/components/ui/Dropdown';
 import { Slider } from '@/components/ui/Slider';
 import { Text } from '@/components/ui/Text';
-import { backgroundSource, notificationSource } from '@/features/audio/sounds';
+import { backgroundSource, notificationSource, useBackgroundSoundNames, useNotificationSoundNames } from '@/features/audio/sounds';
 import { useSoundPreview } from '@/features/audio/useSoundPreview';
 import {
-  BACKGROUND_SOUNDS, DEFAULT_POMODORO, loadPomodoroSettings,
-  NOTIFICATION_SOUNDS, savePomodoroSettings, type PomodoroSettings,
+  DEFAULT_POMODORO, loadPomodoroSettings, savePomodoroSettings, type PomodoroSettings,
 } from '@/features/timer/pomodoroSettings';
 import { colors, fonts, spacing } from '@/theme';
 import { useEffect, useState } from 'react';
@@ -16,6 +15,9 @@ export function AudioAmbienceSettings() {
   const [form, setForm] = useState<PomodoroSettings>(DEFAULT_POMODORO);
   const [loaded, setLoaded] = useState(false);
   const preview = useSoundPreview();
+  // Built-in sounds plus music added on the admin site (live, see remoteSounds.ts).
+  const backgroundNames = useBackgroundSoundNames();
+  const notificationNames = useNotificationSoundNames();
 
   useEffect(() => {
     let live = true;
@@ -41,14 +43,14 @@ export function AudioAmbienceSettings() {
   return <View style={{ gap: spacing.sm, paddingVertical: spacing.sm }}>
     <Text variant="smallStrong">Audio &amp; Ambience</Text>
     <Text variant="small" color={colors.muted}>Background Sound</Text>
-    <Dropdown value={form.backgroundSound} options={BACKGROUND_SOUNDS} accessibilityLabel="Background sound"
+    <Dropdown value={form.backgroundSound} options={backgroundNames} accessibilityLabel="Background sound"
       onChange={value => { set('backgroundSound', value); preview.play(backgroundSource(value), form.backgroundVolume, { background: value }); }} />
     <VolumeLabel label="Background Volume" value={form.backgroundVolume} />
     <Slider value={form.backgroundVolume} accessibilityLabel="Background volume"
       onChange={value => { set('backgroundVolume', value); preview.setVolume(value); }}
       onDragStart={() => preview.play(backgroundSource(form.backgroundSound), form.backgroundVolume, { background: form.backgroundSound })} />
     <Text variant="small" color={colors.muted}>Notification Sound</Text>
-    <Dropdown value={form.notificationSound} options={NOTIFICATION_SOUNDS} accessibilityLabel="Notification sound"
+    <Dropdown value={form.notificationSound} options={notificationNames} accessibilityLabel="Notification sound"
       onChange={value => { set('notificationSound', value); preview.play(notificationSource(value), form.notificationVolume); }} />
     <VolumeLabel label="Notification Volume" value={form.notificationVolume} />
     <Slider value={form.notificationVolume} accessibilityLabel="Notification volume"
