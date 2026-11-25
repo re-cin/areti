@@ -118,7 +118,8 @@ export default function ExamStudyPlanScreen() {
   }, [id, loaded, prefs, version, access.loaded]);
 
   const cards = useMemo<StudyPlanCard[]>(() => {
-    const generated = preview.filter(session => session.date === selectedDate).map((session, index) => {
+    // This Exam shows only this exam's sessions; All Exams shows every exam's.
+    const generated = preview.filter(session => session.date === selectedDate && (prefs.scope === 'all' || session.planId === exam?.id)).map((session, index) => {
       const subject = byId.get(session.subjectId);
       return { key: `${session.planId}:${session.date}:${index}`, title: labels[session.planId] ?? `${subject?.name ?? 'Subject'} study`,
         subject: subject?.name ?? 'Subject', color: subject?.color ?? colors.exam,
@@ -131,7 +132,7 @@ export default function ExamStudyPlanScreen() {
         startMinute: task.startMinute, endMinute: task.endMinute, locked: true };
     }) : [];
     return [...generated, ...manual].sort((a, b) => a.startMinute - b.startMinute);
-  }, [preview, selectedDate, byId, labels, protectedIds, prefs.scope, todo]);
+  }, [preview, selectedDate, byId, labels, protectedIds, prefs.scope, todo, exam?.id]);
 
   const persist = async (next: ExamPreferences, leave: boolean) => {
     if (!exam || saving) return;

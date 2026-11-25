@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { loadPomodoroSettings } from './pomodoroSettings';
 import { db } from '@/db/client';
-import { plannedSessions, settings as settingsTable, subjects, tasks } from '@/db/schema';
+import { plannedSessions, settings as settingsTable, studyPlans, subjects, tasks } from '@/db/schema';
 import { formatClock, startOfDay } from '@/lib/dateHelpers';
 import { scheduleSessionReminders, type SessionReminder } from './notifications';
 import { usePreferences } from '@/features/preferences/preferencesStore';
@@ -10,6 +10,9 @@ import { usePreferences } from '@/features/preferences/preferencesStore';
 /** How long before a scheduled Pomodoro session the reminder pops up. */
 export const REMINDER_LEAD_MIN = 5;
 const MAX_REMINDERS = 15; // sessions, 2 notifications each
+const MAX_EXAM_REMINDERS = 5; // one each, on the exam day
+/** Exam-day reminder time: 7:00 in the morning. */
+const EXAM_REMINDER_MINUTE = 7 * 60;
 const MAX_TASK_REMINDERS = 10; // plain tasks, 2 each (iOS allows 64 scheduled in total) // iOS keeps at most 64 scheduled notifications per app; leave room for the timer's
 
 let pending: Promise<void> | null = null;
@@ -147,5 +150,38 @@ async function buildReminders(): Promise<SessionReminder[]> {
     ];
   });
 
-  return [...sessionReminders, ...taskReminders];
+  // Exam day: one reminder in the morning for every upcoming exam (with or without a study plan;
+  // an exam saved with Set Exam only gets just this).
+  const pomodoro = await loadPomodoroSettings();
+  const exams = await db
+    .select({ id: studyPlans.id, examDate: studyPlans.examDate, subjectName: subjects.name })
+    .from(studyPlans)
+    .innerJoin(subjects, sql`${subjects.id} = ${studyPlans.subjectId}`)
+    .where(and(gte(studyPlans.examDate, today), isNull(studyPlans.deletedAt), eq(studyPlans.status, 'active')))
+    .orderBy(asc(studyPlans.examDate))
+    .limit(MAX_EXAM_REMINDERS);
+  const nameKeys = exams.map((e) => `exam-name:${e.id}`);
+  const names = nameKeys.length ? await db.select().from(settingsTable).where(inArray(settingsTable.key, nameKeys)) : [];
+  const nameOf = (id: string) => {
+    const row = names.find((n) => n.key === `exam-name:${id}`);
+    try {
+      return row ? (JSON.parse(row.value) as string) : null;
+    } catch {
+      return null;
+    }
+  };
+  const examReminders: SessionReminder[] = exams.map((e) => {
+    const name = nameOf(e.id) ?? `${e.subjectName} exam`;
+    return {
+      id: `exam:${e.id}`,
+      at: e.examDate + EXAM_REMINDER_MINUTE * 60_000,
+      title: `Exam today: ${name}`,
+      body: `Your ${e.subjectName} exam is today. Good luck!`,
+      silent: pomodoro.notificationSound === 'Silent',
+      sound: pomodoro.notificationSound,
+      volume: pomodoro.notificationVolume,
+    };
+  });
+
+  return [...sessionReminders, ...taskReminders, ...examReminders];
 }

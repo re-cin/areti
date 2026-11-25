@@ -69,7 +69,8 @@ export default function SetExamScreen() {
     setSaving(true);
     try {
       const input = { name, subjectId, date, difficulty: Number(difficulty) };
-      const id = editingId ?? await createExam(input);
+      // Set Exam alone = just a due date (no sessions); Generate Schedule = a study plan.
+      const id = editingId ?? await createExam(input, { plan: generate });
       if (editingId) await updateExam(editingId, input);
       if (generate) router.replace({ pathname: '/planner/exam-study-plan', params: { id } });
       else router.dismissTo('/planner');

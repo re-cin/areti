@@ -5,6 +5,7 @@ import { addDays, startOfDay } from '@/lib/dates';
 import { and, asc, eq, gte, isNull, lt } from 'drizzle-orm';
 import { DEFAULT_POMODORO } from '@/features/timer/pomodoroSettings';
 import { bumpData } from '@/stores/dataVersion';
+import { refreshSessionReminders } from '@/features/timer/reminders';
 import { generateSchedule, sessionMinutes, studyWindows, type BusyTime, type SchedulePlan, type WeeklySlot } from './engine';
 import { cancelStudyPlanWork } from './studyPlanLifecycle';
 import { buildInsights, type PlanInsights } from './insights';
@@ -24,7 +25,14 @@ export async function examName(id: string, subjectName: string) {
   return row.length ? readJson(row[0].value, `${subjectName} Exam`) : `${subjectName} Exam`;
 }
 
-export async function createExam(input: { name: string; subjectId: string; date: number; difficulty?: number }) {
+/** Settings key: true while an exam has no study plan (saved with Set Exam, not Generate Schedule). */
+export const UNPLANNED_KEY = (id: string) => `exam-unplanned:${id}`;
+
+/**
+ * Adds an exam. With `plan: false` (Set Exam without Generate Schedule) it is only a due date: it gets
+ * no study sessions until a study plan is generated for it, just a reminder on the exam day.
+ */
+export async function createExam(input: { name: string; subjectId: string; date: number; difficulty?: number }, options: { plan?: boolean } = {}) {
   const id = newId();
   const now = Date.now();
   validateExamInput(input, now);
@@ -32,6 +40,7 @@ export async function createExam(input: { name: string; subjectId: string; date:
   db.transaction((tx) => {
     tx.insert(studyPlans).values({ id, subjectId: input.subjectId, examDate: startOfDay(input.date), difficulty: input.difficulty ?? 3, updatedAt: now }).run();
     tx.insert(settings).values({ key: `exam-name:${id}`, value: JSON.stringify(input.name.trim()), updatedAt: now }).run();
+    if (options.plan === false) tx.insert(settings).values({ key: UNPLANNED_KEY(id), value: 'true', updatedAt: now }).run();
   });
   await regenerateSchedules();
   bumpData();
@@ -96,6 +105,7 @@ export async function deleteStudyPlan(id: string) {
   // The parent tombstone is committed first, so automatic regeneration cannot revive it.
   await regenerateSchedules().catch(error => console.warn('[planner] Plan deleted; remaining schedules will refresh later', error));
   bumpData();
+  void refreshSessionReminders();
   return result;
 }
 
@@ -199,7 +209,9 @@ function calculate(now: Date, override?: { id: string; prefs: ExamPreferences })
   // One engine for everyone: the tier only decides which capabilities are switched on.
   const entitlements = entitlementsAt(stored.get(SUBSCRIPTION_SETTING_KEY), now.getTime());
   // Every active exam is scheduled together; Free students reach this only by asking for a generation.
-  const exams = allExams;
+  // Exams without a study plan yet (Set Exam only) are just due dates: no sessions. The exam being
+  // previewed or generated right now is always included.
+  const exams = allExams.filter(e => stored.get(UNPLANNED_KEY(e.id)) !== 'true' || override?.id === e.id);
   // Free students recover missed sessions themselves (Regenerate); Premium recovers them automatically.
   const autoRecovery = entitlements.autoMissedRecovery || !!override;
   const protectedSubjectIds = readJson<string[]>(stored.get('planner.protectedSubjects') ?? '[]', []);
@@ -431,7 +443,11 @@ function persistSchedule(now: Date, override?: { id: string; prefs: ExamPreferen
 }
 
 /** Idempotent: unchanged schedules keep their IDs and don't trigger another database write. */
-export async function regenerateSchedules(now = new Date()) { return persistSchedule(now); }
+export async function regenerateSchedules(now = new Date()) {
+  const result = persistSchedule(now);
+  void refreshSessionReminders(); // sessions and exams changed: Pomodoro and exam-day reminders follow
+  return result;
+}
 
 /**
  * Generates and saves the schedule. Premium is unlimited; a Free student uses one of their monthly
@@ -441,7 +457,13 @@ export async function saveStudySchedule(id: string, prefs: ExamPreferences) {
   validate(prefs);
   if (!await getExam(id)) throw new Error('This exam no longer exists.');
   if (generationsAreLimited(await getEntitlements())) await reserveGeneration();
-  return persistSchedule(new Date(), { id, prefs });
+  const result = await persistSchedule(new Date(), { id, prefs });
+  // Generated: from now on this exam has a study plan (scheduled like the others).
+  const now = Date.now();
+  db.insert(settings).values({ key: UNPLANNED_KEY(id), value: 'false', updatedAt: now })
+    .onConflictDoUpdate({ target: settings.key, set: { value: 'false', updatedAt: now } }).run();
+  bumpData();
+  return result;
 }
 
 /**
