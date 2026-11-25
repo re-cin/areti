@@ -52,7 +52,7 @@ function planCard(p: PlanPrice, all: PlanPrice[], student: boolean) {
 // What Free and Premium include (from the Figma table).
 const BENEFITS: { label: string; free: boolean }[] = [
   { label: 'Cloud sync', free: true },
-  { label: 'Unlimited exam plans', free: false },
+  { label: 'Unlimited study scheduler', free: false },
 ];
 
 const MASCOT = require('../../../assets/images/areti-mascot.png');
