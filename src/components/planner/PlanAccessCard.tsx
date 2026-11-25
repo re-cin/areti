@@ -76,9 +76,6 @@ export function PlanAccessCard({ access, busy, onUpgrade, onReschedule }: {
         <Text variant="caption" style={styles.quiet}>
           {detail.daysLeft} {detail.daysLeft === 1 ? 'day' : 'days'} left · {detail.upcomingBlocks} blocks scheduled · {insights?.missedSessions ?? 0} missed ({detail.missedBlocks} blocks)
         </Text>
-        {!detail.enoughTime && <Text variant="caption" style={styles.warning}>
-          Your current availability is {detail.shortfallBlocks} {detail.shortfallBlocks === 1 ? 'block' : 'blocks'} short of this plan. Free up study time or adjust the plan before the exam.
-        </Text>}
         {detail.consistentlyMissing && <Text variant="caption" style={styles.warning}>
           You’ve missed about half of your recent sessions. Shorter or fewer daily sessions may fit your week better.
         </Text>}

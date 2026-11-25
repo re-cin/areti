@@ -168,7 +168,8 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
         <Pressable onPress={actions.preferences} style={styles.protectedRow} accessibilityRole="button" accessibilityLabel="Change planner study slots in Preferences">
           <Text variant="caption" style={[styles.quiet, styles.grow]}>Change your study times in Preferences</Text><Icon name="chevronRight" size={15} color={palette.muted} />
         </Pressable>
-        {!!p.shortfall && <Text variant="caption" accessibilityLiveRegion="polite" style={styles.warning}>{p.shortfall} focus blocks won’t fit before the exam. Free up study time or adjust the plan, then regenerate.</Text>}
+        {/* No "focus blocks won't fit" warning: a day stops at a standard Pomodoro set (the daily
+            limit, shared by all exams), and that is expected, not a problem to warn about. */}
         {!!p.error && <Text variant="caption" accessibilityLiveRegion="polite" style={styles.warning}>{p.error}</Text>}
         <View style={styles.divider} />
         {!p.editingDates && prefs.scope === 'all' && <><NeoButton label={p.saving ? 'Updating schedule…' : 'Regenerate Schedule'} backgroundColor={colors.inkSoft} textColor={palette.surface} style={styles.regenerate} contentStyle={styles.buttonFace} icon={<Icon name="sync" size={18} color={palette.surface} />} disabled={p.saving || p.loadingPreview || !!p.error} onPress={actions.regenerate} /><View style={styles.divider} /></>}
