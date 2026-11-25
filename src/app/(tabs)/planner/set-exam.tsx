@@ -10,7 +10,7 @@ import { useDateTimePicker } from '@/hooks/useDateTimePicker';
 import { useSubjects } from '@/hooks/useSubjects';
 import { useToday } from '@/hooks/useToday';
 import { addDays, startOfDay } from '@/lib/dates';
-import { colors, spacing } from '@/theme';
+import { borders, colors, radii, spacing } from '@/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -98,8 +98,15 @@ export default function SetExamScreen() {
           <TextField value={name} onChangeText={setName} placeholder="e.g. Physics Finals" returnKeyType="done" />
           <View style={styles.subjectLabel}>
             <Text variant="smallStrong">Subject</Text>
-            <Pressable onPress={() => setNewSubjectOpen(true)} style={styles.newSub} accessibilityRole="button">
-              <Text variant="captionStrong" color={colors.tealText}>+  New Sub</Text>
+            {/* Same button as Add Task's "New Sub" */}
+            <Pressable
+              style={styles.newSub}
+              hitSlop={8}
+              onPress={() => setNewSubjectOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Add a new subject">
+              <Text variant="captionStrong" color={colors.tealText}>+</Text>
+              <Text variant="captionStrong" color={colors.inkSoft}>New Sub</Text>
             </Pressable>
           </View>
           <Dropdown value={subjectId} options={subjects.map(s => ({ key: s.id, label: s.name, color: s.color }))}
@@ -142,7 +149,18 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, lineHeight: 28, letterSpacing: 1 },
   form: { paddingHorizontal: spacing.xl, paddingTop: 16, gap: 6, flexGrow: 1 },
   subjectLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 },
-  newSub: { borderWidth: 1.5, borderColor: colors.inkSoft, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 3 },
+  // Same as Add Task's "New Sub" button
+  newSub: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: borders.thin,
+    borderColor: colors.ink,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+  },
   dateLabel: { marginTop: 12 },
   dateField: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderWidth: 1.5,
     borderColor: colors.inkSoft, borderRadius: 12, backgroundColor: colors.surface, paddingHorizontal: 15 },
