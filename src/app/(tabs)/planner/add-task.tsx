@@ -21,8 +21,8 @@ import { usePreferences } from '@/features/preferences/preferencesStore';
 const SCHEDULE_WARNING_OFF = 'hint.schedulePomodoroWarning.off';
 import { useNotificationSoundNames } from '@/features/audio/sounds';
 import { playChime } from '@/features/audio/playChime';
-import { loadPomodoroSettings } from '@/features/timer/pomodoroSettings';
-import { useEffect, useState } from 'react';
+import { DEFAULT_POMODORO, loadPomodoroSettings } from '@/features/timer/pomodoroSettings';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   runOnJS,
@@ -31,6 +31,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+// New tasks ring with this until Pomodoro settings (their Notification Sound) have loaded.
+const NOTIFICATION_DEFAULT = DEFAULT_POMODORO.notificationSound;
 
 // Same list as Pomodoro settings (src/features/audio/sounds.ts), including Silent.
 
@@ -123,17 +126,23 @@ export default function AddTaskScreen() {
   // Default 9:00–10:00, or for today (once 9:00 has passed) the next half hour from now.
   const [startMin, setStartMin] = useState(() => defaultStart(date));
   const [endMin, setEndMin] = useState(() => Math.min(defaultStart(date) + 60, 23 * 60 + 59));
-  // Every new task starts on Silent (also after Cancel / back: Add Task opens fresh each time).
-  const [sound, setSound] = useState('Silent');
+  // A new task starts with the Notification Sound from Pomodoro settings, so its 5-minute reminder
+  // actually rings (it used to start on Silent). Silent is still in the list. Editing keeps the task's sound.
+  const [sound, setSound] = useState(NOTIFICATION_DEFAULT);
+  const soundChosen = useRef(editing); // picked by hand or loaded from the task: don't replace it
   // Notification volume from Pomodoro settings, used when previewing a sound.
   const [soundVolume, setSoundVolume] = useState(80);
   useEffect(() => {
     loadPomodoroSettings()
-      .then((s) => setSoundVolume(s.notificationVolume)) // only the volume, for the preview
+      .then((s) => {
+        setSoundVolume(s.notificationVolume); // for the preview
+        if (!soundChosen.current) setSound(s.notificationSound);
+      })
       .catch(() => {});
   }, []);
   // Picking a sound plays it once, so you hear what it is (Silent plays nothing).
   const chooseSound = (v: string) => {
+    soundChosen.current = true;
     setSound(v);
     playChime(v, soundVolume);
   };
