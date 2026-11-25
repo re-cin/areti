@@ -65,8 +65,14 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
   const use24h = use24Hour();
   const { prefs, actions } = p;
   const dateFormat = usePreferences(s => s.preferences.dateFormat);
-  const first = startOfWeek(p.selectedDate);
-  const dates = Array.from({ length: 14 }, (_, i) => addDays(first, i));
+  // The whole month of the selected date: every week that has one of its days (5 or 6 rows).
+  // Days of the neighbouring months that fill the first and last rows are shown faded.
+  const shown = new Date(p.selectedDate);
+  const monthStart = new Date(shown.getFullYear(), shown.getMonth(), 1).getTime();
+  const monthEnd = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getTime();
+  const first = startOfWeek(monthStart);
+  const weekCount = Math.ceil((Math.round((monthEnd - first) / 86400000) + 1) / 7);
+  const weeks = Array.from({ length: weekCount }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(first, w * 7 + d)));
   const daysLeft = Math.max(0, Math.round((p.examDate - p.today) / 86400000));
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -126,13 +132,14 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
           <Pressable onPress={() => actions.changeCalendar(1)} hitSlop={12} accessibilityLabel="Next study dates"><Icon name="chevronRight" size={17} color={palette.text} /></Pressable>
         </View>
         <View style={styles.weekRow}>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label => <Text key={label} variant="caption" style={styles.weekday}>{label}</Text>)}</View>
-        {[dates.slice(0, 7), dates.slice(7)].map((week, i) => <View key={i} style={styles.weekRow}>
+        {weeks.map((week, i) => <View key={i} style={styles.weekRow}>
           {week.map(date => {
               const included = date >= p.today && studyWindows({ ...prefs, excluded: p.excluded, examDate: p.examDate }, date).length > 0;
             const selected = date === startOfDay(p.selectedDate);
             const isExam = date === p.examDate;
             return <Pressable key={date} onPress={() => actions.selectDate(date)} accessibilityRole="button" accessibilityLabel={`${new Date(date).toDateString()}${isExam ? ', exam' : included ? ', study day' : ', no study scheduled'}`} accessibilityState={{ selected }}
-              style={[styles.day, included && styles.includedDay, isExam && styles.examDay, selected && styles.selectedDay, p.editingDates && !included && date >= p.today && date < p.examDate && styles.excludedDay]}>
+              style={[styles.day, included && styles.includedDay, isExam && styles.examDay, selected && styles.selectedDay, p.editingDates && !included && date >= p.today && date < p.examDate && styles.excludedDay,
+                (date < monthStart || date > monthEnd) && !selected && styles.otherMonthDay]}>
               <Text variant="captionStrong" color={selected || isExam ? palette.surface : included ? palette.text : colors.placeholder}>{new Date(date).getDate()}</Text>
               {isExam && <Text variant="label" color={palette.surface} style={styles.examLabel}>EXAM</Text>}
               {selected && !isExam && <View style={styles.selectedDot} />}
@@ -212,7 +219,7 @@ const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', borderWidth: borders.thin, borderColor: palette.border, borderRadius: radii.pill, backgroundColor: palette.toggle, padding: 3 }, toggleSlot: { flex: 1 }, togglePill: { borderWidth: borders.thin, borderColor: 'transparent', borderRadius: radii.pill, alignItems: 'center', paddingVertical: spacing.xs }, toggleSelected: { borderColor: palette.border, backgroundColor: colors.welcomeTeal },
   scopeHint: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15, textAlign: 'center', color: palette.muted, paddingHorizontal: spacing.xs }, quiet: { color: palette.muted, fontFamily: fonts.medium }, divider: { backgroundColor: palette.divider, height: 1, marginVertical: spacing.xs },
   monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingVertical: spacing.sm }, weekRow: { flexDirection: 'row', gap: spacing.xs + 1 }, weekday: { flex: 1, fontSize: 10, fontFamily: fonts.medium, textAlign: 'center', color: palette.quiet },
-  day: { flex: 1, minWidth: 0, height: 40, borderWidth: 1, borderColor: palette.border, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface }, includedDay: { backgroundColor: palette.calendar }, examDay: { backgroundColor: palette.calendar }, selectedDay: { backgroundColor: palette.text, borderColor: palette.calendar, borderWidth: borders.thick }, excludedDay: { opacity: 0.55 }, examLabel: { fontSize: 7, lineHeight: 9, letterSpacing: 0 }, selectedDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: palette.surface, position: 'absolute', bottom: 5 },
+  day: { flex: 1, minWidth: 0, height: 40, borderWidth: 1, borderColor: palette.border, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface }, includedDay: { backgroundColor: palette.calendar }, examDay: { backgroundColor: palette.calendar }, selectedDay: { backgroundColor: palette.text, borderColor: palette.calendar, borderWidth: borders.thick }, excludedDay: { opacity: 0.55 }, otherMonthDay: { opacity: 0.35 }, examLabel: { fontSize: 7, lineHeight: 9, letterSpacing: 0 }, selectedDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: palette.surface, position: 'absolute', bottom: 5 },
   editFooter: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs }, smallButton: { backgroundColor: colors.welcomeTeal, borderWidth: borders.thin, borderColor: palette.border, borderRadius: radii.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, backgroundColor: colors.splash, borderRadius: spacing.xs, padding: spacing.md, marginBottom: spacing.xs }, summaryDate: { flex: 1, color: palette.muted, fontSize: 12 }, countdown: { fontSize: 11, lineHeight: 14, textAlign: 'right' },
   sessionList: { gap: spacing.sm }, session: { flexDirection: 'row', alignItems: 'center', padding: spacing.sm, borderWidth: 1, borderColor: palette.border }, sessionTime: { width: 46, alignItems: 'center', paddingRight: spacing.sm }, timeText: { fontSize: 11 }, durationText: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, color: palette.muted }, sessionDetails: { flex: 1, borderLeftWidth: 3, paddingLeft: spacing.md, gap: spacing.xs }, sessionTitle: { fontSize: 12, lineHeight: 16 }, sessionSubject: { alignSelf: 'flex-start', borderRadius: radii.pill, borderWidth: 0.5, borderColor: palette.border, paddingHorizontal: spacing.xs + 2, paddingVertical: 1 }, sessionSubjectText: { fontSize: 8, lineHeight: 11, letterSpacing: 0.2 }, protectedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md, borderBottomWidth: 1, borderColor: palette.divider, gap: spacing.sm }, empty: { color: palette.muted, fontFamily: fonts.medium, fontSize: 12, paddingVertical: spacing.sm },

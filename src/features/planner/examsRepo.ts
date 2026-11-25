@@ -5,7 +5,7 @@ import { addDays, startOfDay } from '@/lib/dates';
 import { and, asc, eq, gte, isNull, lt } from 'drizzle-orm';
 import { DEFAULT_POMODORO } from '@/features/timer/pomodoroSettings';
 import { bumpData } from '@/stores/dataVersion';
-import { generateSchedule, sessionMinutes, type BusyTime, type SchedulePlan, type WeeklySlot } from './engine';
+import { generateSchedule, sessionMinutes, studyWindows, type BusyTime, type SchedulePlan, type WeeklySlot } from './engine';
 import { cancelStudyPlanWork } from './studyPlanLifecycle';
 import { buildInsights, type PlanInsights } from './insights';
 import {
@@ -308,11 +308,18 @@ function calculate(now: Date, override?: { id: string; prefs: ExamPreferences })
   // the Preferences study slot. It used to be ONE session's worth shared by all exams, so with two
   // exams a day stopped after a single 1 h 55 min set even when the slot had room for more.
   // (Still a per-day amount, so a plan is spread over the days before the exam, not crammed in.)
+  // A removed day (or fewer days left) doesn't lose its blocks: an exam's daily amount is at least
+  // what its remaining blocks need over the study days still available before the exam, so they are
+  // redistributed as extra sessions on the other days. The Preferences study slots still cap each day.
   const dailyGoalMin = plans
     .filter(plan => plan.examDate > now.getTime())
     .reduce((sum, plan) => {
       const p = prefs.get(plan.id)!;
-      return sum + (p.dailyGoalMin ?? p.focusCount * p.focusMin);
+      const usual = p.dailyGoalMin ?? p.focusCount * p.focusMin;
+      let studyDays = 0;
+      for (let d = today; d < startOfDay(plan.examDate); d = addDays(d, 1)) if (studyWindows(plan, d).length > 0) studyDays++;
+      const needed = studyDays > 0 ? Math.ceil(plan.remainingBlocks / studyDays) * plan.focusMin : usual;
+      return sum + Math.max(usual, needed);
     }, 0);
   const result = generateSchedule({ now, plans, busy, dailyGoalMin });
   return { ...result, prefs, old, allTasks, stored, retained, fixed, managedIds, exams, protectedSubjectIds, entitlements, autoRecovery };
