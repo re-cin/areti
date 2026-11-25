@@ -53,9 +53,6 @@ function planCard(p: PlanPrice, all: PlanPrice[], student: boolean) {
 const BENEFITS: { label: string; free: boolean }[] = [
   { label: 'Cloud sync', free: true },
   { label: 'Unlimited exam plans', free: false },
-  { label: 'All background sounds', free: false },
-  { label: 'Full statistics history', free: false },
-  { label: 'All Reti expressions', free: false },
 ];
 
 const MASCOT = require('../../../assets/images/areti-mascot.png');
