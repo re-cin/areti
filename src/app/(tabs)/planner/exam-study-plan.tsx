@@ -65,9 +65,17 @@ export default function ExamStudyPlanScreen() {
   const subject = byId.get(exam?.subjectId ?? '');
 
   // Reload the exam when returning from Edit, without overwriting unsaved form preferences.
+  const [focusCount, setFocusCount] = useState(0);
+  const focusedBefore = useRef(false);
   useFocusEffect(useCallback(() => {
-    // Database version changes deliberately refresh the saved exam and its labels.
+    if (focusedBefore.current) setFocusCount(n => n + 1);
+    focusedBefore.current = true;
+  }, []));
+  // Live: re-reads on every data change (also from popups or Supabase), not only while focused.
+  useEffect(() => {
+    // Database version and focus changes deliberately refresh the saved exam and its labels.
     void version;
+    void focusCount;
     if (!id) { setLoadError('No exam was selected.'); return; }
     let live = true;
     (async () => {
@@ -91,7 +99,7 @@ export default function ExamStudyPlanScreen() {
       setLoadError(''); setLoaded(true);
     })().catch(error => { if (live) setLoadError(String(error)); });
     return () => { live = false; };
-  }, [id, version, refreshQuota]));
+  }, [id, version, refreshQuota, focusCount]);
 
   useEffect(() => {
     if (!loaded || !id || !access.loaded) return;

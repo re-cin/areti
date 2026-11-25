@@ -56,6 +56,7 @@ export async function deleteSubject(id: string): Promise<void> {
     tx.update(tasks).set({ deletedAt: now, updatedAt: now })
       .where(and(eq(tasks.subjectId, id), eq(tasks.done, false), isNull(tasks.deletedAt))).run();
   });
+  bumpData(); // the subject disappears now; rebuilding the remaining schedules can take a moment
   await regenerateSchedules().catch(error => console.warn('[planner] Subject deleted; remaining schedules will refresh later', error));
   void refreshSessionReminders();
   bumpData();
