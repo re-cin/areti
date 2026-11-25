@@ -224,13 +224,15 @@ it('previews changes without writing, and atomically rolls back a failed save', 
   } finally { db.run('DROP TRIGGER fail_schedule'); }
 });
 
-it('shares the daily goal across multiple exams and preserves every exam preference', async () => {
+it('gives each exam its own daily amount (several sessions a day) and preserves every exam preference', async () => {
   db.insert(subjects).values({ id: 'science', name: 'Science', color: '#ffffff', updatedAt: now.getTime() }).run();
   const first = await createExam({ name: 'Math final', subjectId: 'math', date: addDays(day, 3) });
   const second = await createExam({ name: 'Science final', subjectId: 'science', date: addDays(day, 3) });
   await saveStudySchedule(first, { ...DEFAULT_EXAM_PREFERENCES, scope: 'all', dailyGoalMin: 75 });
   expect((await getExamPreferences(second))?.dailyGoalMin).toBe(75);
-  expect(activeSessions().filter(s => s.date === day).reduce((sum, s) => sum + s.blocks * 25, 0)).toBeLessThanOrEqual(75);
+  // Two exams at 75 min each: up to 150 min a day in total, never more.
+  expect(activeSessions().filter(s => s.date === day).reduce((sum, s) => sum + s.blocks * 25, 0)).toBeLessThanOrEqual(150);
+  expect(activeSessions().some(s => s.planId === first)).toBe(true);
   expect(activeSessions().some(s => s.planId === second)).toBe(true);
   expect((await getExamPreferences(second))?.start).toBe(DEFAULT_EXAM_PREFERENCES.start);
 });

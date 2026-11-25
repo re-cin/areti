@@ -303,10 +303,17 @@ function calculate(now: Date, override?: { id: string; prefs: ExamPreferences })
       busy.push({ date: today, startMinute: currentMinute, endMinute: Math.min(1440, currentMinute + sessionMinutes(blocks, timer.cfg)), focusMinutes: blocks * timer.cfg.focusMin });
     }
   }
-  // This is a shared limit across exams, rather than multiplying the student's daily goal.
-  const dailyGoalMin = override ? override.prefs.dailyGoalMin ?? override.prefs.focusCount * override.prefs.focusMin
-    : readJson(stored.get('planner.dailyGoalMin') ?? 'null', null as number | null)
-      ?? Math.max(0, ...[...prefs.values()].map(p => p.dailyGoalMin ?? p.focusCount * p.focusMin));
+  // A day can hold several Pomodoro sessions: each exam gets its own session's worth per day
+  // (its focus count x focus time, or its own daily goal), and together they only have to fit in
+  // the Preferences study slot. It used to be ONE session's worth shared by all exams, so with two
+  // exams a day stopped after a single 1 h 55 min set even when the slot had room for more.
+  // (Still a per-day amount, so a plan is spread over the days before the exam, not crammed in.)
+  const dailyGoalMin = plans
+    .filter(plan => plan.examDate > now.getTime())
+    .reduce((sum, plan) => {
+      const p = prefs.get(plan.id)!;
+      return sum + (p.dailyGoalMin ?? p.focusCount * p.focusMin);
+    }, 0);
   const result = generateSchedule({ now, plans, busy, dailyGoalMin });
   return { ...result, prefs, old, allTasks, stored, retained, fixed, managedIds, exams, protectedSubjectIds, entitlements, autoRecovery };
 }
