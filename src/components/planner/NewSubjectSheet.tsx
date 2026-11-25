@@ -29,9 +29,12 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   onCreated: (subjectId: string) => void;
+  /** Draw the sheet straight into the screen instead of a pop-up Modal (used by the
+   *  New Subject screen, which is itself shown over the screen that opened it). */
+  inline?: boolean;
 };
 
-export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
+export function NewSubjectSheet({ visible, onClose, onCreated, inline = false }: Props) {
   const { subjects } = useSubjects();
 
   const [progress] = useState(() => new Animated.Value(0));
@@ -149,16 +152,7 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
 
   if (!mounted) return null;
 
-  return (
-    // A real pop-up layer (Modal), so the sheet is always above the whole app, whichever screen opens
-    // it. Drawn inside a screen nested in the tabs (Set Exam), it could end up hidden under navigation.
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={close}>
+  const layer = (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Animated.View
         style={[StyleSheet.absoluteFill, { opacity: progress }]}
@@ -320,6 +314,12 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
         onClose={() => setCustomColorOpen(false)}
       />
     </View>
+  );
+  if (inline) return layer;
+  // A real pop-up layer (Modal), so the sheet is above the whole app, whichever screen opens it.
+  return (
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+      {layer}
     </Modal>
   );
 }

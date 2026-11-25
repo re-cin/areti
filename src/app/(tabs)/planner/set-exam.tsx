@@ -1,4 +1,3 @@
-import { NewSubjectSheet } from '@/components/planner/NewSubjectSheet';
 import { MONTHS } from '@/lib/dateHelpers';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { NeoButton } from '@/components/ui/NeoButton';
@@ -12,8 +11,9 @@ import { useToday } from '@/hooks/useToday';
 import { addDays, startOfDay } from '@/lib/dates';
 import { borders, colors, radii, spacing } from '@/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { takeCreatedSubject } from '@/features/planner/createdSubject';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePreferences } from '@/features/preferences/preferencesStore';
@@ -47,7 +47,11 @@ export default function SetExamScreen() {
   const [subjectId, setSubjectId] = useState<string | null>(null);
   const [difficulty, setDifficulty] = useState('3');
   const [date, setDate] = useState(() => addDays(startOfDay(Date.now()), 1));
-  const [newSubjectOpen, setNewSubjectOpen] = useState(false);
+  // Back from the New Subject screen: select the subject just made.
+  useFocusEffect(useCallback(() => {
+    const created = takeCreatedSubject();
+    if (created) setSubjectId(created);
+  }, []));
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(!!editingId);
   useEffect(() => {
@@ -103,7 +107,7 @@ export default function SetExamScreen() {
             <Pressable
               style={styles.newSub}
               hitSlop={8}
-              onPress={() => setNewSubjectOpen(true)}
+              onPress={() => router.push('/planner/new-subject')}
               accessibilityRole="button"
               accessibilityLabel="Add a new subject">
               <Text variant="captionStrong" color={colors.tealText}>+</Text>
@@ -135,7 +139,6 @@ export default function SetExamScreen() {
         </View>
       </KeyboardAvoidingView>
       {pickerElement}
-      <NewSubjectSheet visible={newSubjectOpen} onClose={() => setNewSubjectOpen(false)} onCreated={setSubjectId} />
     </SafeAreaView>
   );
 }
