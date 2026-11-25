@@ -51,6 +51,9 @@ import { use24Hour, usePreferences } from '@/features/preferences/preferencesSto
 const STRIP_INNER_H = 60; // one row of day cells: 54 tall + 3 margin above and below
 const CARD_CHROME = 11; // outline (1.5 x 2) + teal padding (4 x 2) around the calendar's cream track
 const BUTTONS_H = 100; // the Add Task / Set Exam bar drawn over the bottom of the screen
+// The open month stops just above the Add Task / Set Exam buttons (their height above the screen's
+// bottom edge plus a small gap), instead of leaving an empty strip under the calendar.
+const MONTH_CLEARANCE = 64;
 const EXPAND_MS = 420;
 const COLLAPSE_MS = 320;
 const loadExams = async () => examsQuery();
@@ -232,7 +235,7 @@ export default function PlannerScreen() {
 
   // The month fills the screen down to the action buttons.
   const monthInnerH = Math.max(
-    viewportH - headerH - weekBarH - spacing.md - CARD_CHROME - styles.sticky.paddingBottom - BUTTONS_H,
+    viewportH - headerH - weekBarH - spacing.md - CARD_CHROME - styles.sticky.paddingBottom - MONTH_CLEARANCE,
     320,
   );
 
@@ -446,9 +449,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: extra.sheet,
-    borderTopLeftRadius: 160,
-    borderTopRightRadius: 160,
+    // Same teal as the header: nothing light extends below the open month.
+    backgroundColor: colors.teal,
   },
 
   sheet: {
