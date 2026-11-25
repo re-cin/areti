@@ -252,35 +252,22 @@ export default function PlannerScreen() {
   const spacerStyle = useAnimatedStyle(() => ({ height: progress.get() * BUTTONS_H }));
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
 
-  // Swipe the week strip left/right (collapsed calendar) for the next/previous week, like the arrows.
-  // Only clearly sideways swipes count, so scrolling the page and tapping a day still work.
-  const swipeX = useRef(new RNAnimated.Value(0)).current;
+  // Swipe left/right on the calendar, like its arrows: the week strip changes week, the open month
+  // changes month. Only clearly sideways swipes count, so scrolling and tapping a day still work.
   const changeWeek = useRef<(direction: number) => void>(() => {});
-  const swipe = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_e, g) => swipeX.setValue(g.dx * 0.5),
-      onPanResponderRelease: (_e, g) => {
-        const direction = g.dx < -50 || g.vx < -0.5 ? 1 : g.dx > 50 || g.vx > 0.5 ? -1 : 0;
-        if (direction) {
-          changeWeek.current(direction);
-          swipeX.setValue(direction * 40); // the new week slides in from the side it came from
-        }
-        RNAnimated.spring(swipeX, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
-      },
-      onPanResponderTerminate: () => RNAnimated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(),
-    }),
-  ).current;
+  const changeMonth = useRef<(direction: number) => void>(() => {});
+  const [weekSwipe] = useState(() => makeSwipe((d) => changeWeek.current(d)));
+  const [monthSwipe] = useState(() => makeSwipe((d) => changeMonth.current(d)));
 
   const selectDay = (day: number) => {
     setSelectedDate(day);
     setVisibleMonth(day);
     setSelected(new Set());
   };
-  // Keep the swipe handler pointed at the current week.
+  // Keep the swipe handlers pointed at the current week / month.
   useEffect(() => {
     changeWeek.current = (direction) => selectDay(addDays(selectedDate, direction * 7));
+    changeMonth.current = (direction) => setVisibleMonth(addMonths(visibleMonth, direction));
   });
 
   return (
@@ -315,13 +302,14 @@ export default function PlannerScreen() {
           <View style={styles.dayStrip}>
             <Animated.View style={[styles.dayStripInner, trackStyle]}>
               <Animated.View style={weekRowStyle} pointerEvents={expanded ? 'none' : 'auto'}>
-                <RNAnimated.View {...swipe.panHandlers} style={{ transform: [{ translateX: swipeX }] }}>
+                <RNAnimated.View {...weekSwipe.handlers} style={{ transform: [{ translateX: weekSwipe.x }] }}>
                   <DayRow days={days} selectedDate={selectedDate} markedDays={markedDays} examDays={new Set(examsByDay.keys())} onSelect={selectDay} />
                 </RNAnimated.View>
               </Animated.View>
               <Animated.View
                 style={[styles.monthLayer, { height: monthInnerH }, monthStyle]}
                 pointerEvents={expanded ? 'auto' : 'none'}>
+                <RNAnimated.View {...monthSwipe.handlers} style={{ flex: 1, transform: [{ translateX: monthSwipe.x }] }}>
                 <MonthGrid
                   weeks={weeks}
                   selectedDate={selectedDate}
@@ -334,6 +322,7 @@ export default function PlannerScreen() {
                     setExpanded(false);
                   }}
                 />
+                </RNAnimated.View>
               </Animated.View>
             </Animated.View>
           </View>
@@ -518,3 +507,27 @@ const styles = StyleSheet.create({
     paddingBottom: 15, // Keeps buttons positioned above the bottom safe area
   },
 });
+
+/**
+ * A sideways swipe: `onSwipe(1)` for left (next), `onSwipe(-1)` for right (previous). The content
+ * follows the finger a little, then the new week/month slides in from that side.
+ */
+function makeSwipe(onSwipe: (direction: number) => void) {
+  const x = new RNAnimated.Value(0);
+  const settle = () => RNAnimated.spring(x, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+  const responder = PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_e, g) => x.setValue(g.dx * 0.5),
+    onPanResponderRelease: (_e, g) => {
+      const direction = g.dx < -50 || g.vx < -0.5 ? 1 : g.dx > 50 || g.vx > 0.5 ? -1 : 0;
+      if (direction) {
+        onSwipe(direction);
+        x.setValue(direction * 40);
+      }
+      settle();
+    },
+    onPanResponderTerminate: settle,
+  });
+  return { x, handlers: responder.panHandlers };
+}
