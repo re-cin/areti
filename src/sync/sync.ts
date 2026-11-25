@@ -1,4 +1,4 @@
-import { getTableColumns, getTableName, gt, sql } from 'drizzle-orm';
+import { eq, getTableColumns, getTableName, gt, sql } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { deviceStorage as Storage } from '@/lib/storage';
 import { addDatabaseChangeListener } from 'expo-sqlite';
@@ -129,10 +129,11 @@ export function startAutoSync(): () => void {
     debounce = setTimeout(syncNow, 2000);
   };
 
-  const auth = supabase.auth.onAuthStateChange((event) => {
+  const auth = supabase.auth.onAuthStateChange((event, session) => {
     // Start just after the event, not inside it: Supabase holds a lock while it
     // notifies listeners, so calling it from here would make sign-in wait for sync.
     if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') setTimeout(syncNow, 0);
+    setTimeout(() => liveSubjects(session?.user.id), 0);
   });
   const appState = AppState.addEventListener('change', (s) => s === 'active' && syncNow());
   const changes = addDatabaseChangeListener(soon);
@@ -144,7 +145,53 @@ export function startAutoSync(): () => void {
     auth.data.subscription.unsubscribe();
     appState.remove();
     changes.remove();
+    liveSubjects(undefined);
   };
+}
+
+/**
+ * Subjects follow Supabase live (Realtime), so the Subjects page matches the table within a second
+ * or two instead of at the next minute's sync:
+ *  - added / renamed / recolored / deleted on another phone (rows change): download them now;
+ *  - a row removed in the Supabase table editor (a real delete, nothing left to download): remove it
+ *    here too. Delete events carry only the id (RLS), so other accounts' deletes simply don't match.
+ */
+let subjectsChannel: ReturnType<typeof supabase.channel> | null = null;
+let subjectsUser: string | undefined;
+
+function liveSubjects(userId: string | undefined) {
+  if (userId === subjectsUser && (subjectsChannel || !userId)) return; // e.g. a token refresh: same account
+  subjectsUser = userId;
+  if (subjectsChannel) void supabase.removeChannel(subjectsChannel);
+  subjectsChannel = null;
+  if (!userId) return;
+  subjectsChannel = supabase
+    .channel(`subjects:${userId}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'subjects', filter: `user_id=eq.${userId}` },
+      () => void syncNow(),
+    )
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'subjects', filter: `user_id=eq.${userId}` },
+      () => void syncNow(),
+    )
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'subjects' }, (payload) => {
+      const id = (payload.old as { id?: string } | null)?.id;
+      if (id) void removeLocalSubject(id);
+    })
+    .subscribe();
+}
+
+async function removeLocalSubject(id: string) {
+  pulling = true; // not a local edit: nothing to upload
+  try {
+    await db.delete(subjects).where(eq(subjects.id, id));
+  } finally {
+    pulling = false;
+  }
+  bumpData();
 }
 
 /**
