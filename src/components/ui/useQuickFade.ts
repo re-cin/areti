@@ -15,13 +15,17 @@ export function useQuickFade(visible: boolean) {
 
   useEffect(() => {
     if (visible) {
-      requestAnimationFrame(() => setMounted(true));
+      setMounted(true);
       Animated.timing(progress, { toValue: 1, duration: IN_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    } else {
-      Animated.timing(progress, { toValue: 0, duration: OUT_MS, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(
-        ({ finished }) => finished && setMounted(false),
-      );
+      return;
     }
+    // Always remove the popup once it is hidden. It used to unmount only when the fade-out finished,
+    // and to mount one frame late: a popup hidden right away (or whose fade was interrupted) stayed
+    // mounted as an invisible Modal over the app, which swallowed taps and stopped other pop-ups
+    // (like Set Exam's New Subject sheet) from opening.
+    Animated.timing(progress, { toValue: 0, duration: OUT_MS, easing: Easing.in(Easing.quad), useNativeDriver: true }).start();
+    const done = setTimeout(() => setMounted(false), OUT_MS + 20);
+    return () => clearTimeout(done);
   }, [visible, progress]);
 
   const backdropStyle = { opacity: progress };
