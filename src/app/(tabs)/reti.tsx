@@ -10,7 +10,7 @@ import { MoodCard } from '@/components/pet/MoodCard';
 import { PetGhost } from '@/components/pet/PetGhost';
 import { SpeechBubble } from '@/components/pet/SpeechBubble';
 import { XpCard } from '@/components/pet/XpCard';
-import { HeaderGear, ScreenHeader } from '@/components/ui/ScreenHeader';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { pickLine } from '@/features/pet';
 import { refreshPetContent } from '@/features/pet/customContent';
 import { renamePet, usePetEvents, usePetView } from '@/hooks/usePetView';
@@ -61,13 +61,9 @@ export default function RetiScreen() {
       <GridBackdrop />
       <Animated.ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
         <Animated.View style={[styles.hero, heroStyle]} onLayout={(e) => setHeroH(e.nativeEvent.layout.height)}>
-          <View style={{ paddingTop: insets.top + spacing.md, paddingHorizontal: spacing.lg + 4 }}>
-            <ScreenHeader
-              title={pet.name}
-              leading="avatar"
-              onAvatarPress={() => router.push('/settings/account')}
-              trailing={<HeaderGear onPress={() => router.push('/settings')} />}
-            />
+          {/* Same header and spacing as Pomodoro and Statistics, so switching tabs doesn't jump. */}
+          <View style={{ paddingTop: insets.top, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs }}>
+            <ScreenHeader title={pet.name} gearHref="/settings" />
           </View>
 
           <XpCard

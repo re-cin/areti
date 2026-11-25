@@ -268,7 +268,7 @@ export default function PlannerScreen() {
         onLayout={(e: LayoutChangeEvent) => setViewportH(e.nativeEvent.layout.height)}
         showsVerticalScrollIndicator={false}>
         {/* 0: scrolls away */}
-        <View style={styles.pad} onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}>
+        <View style={styles.headerPad} onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}>
           <PlannerHeader />
         </View>
 
@@ -422,6 +422,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.teal },
   scroll: { flex: 1, backgroundColor: colors.teal },
   pad: { paddingHorizontal: spacing.xl },
+  // Same side spacing as the other tabs' headers (Pomodoro, Statistics, Reti).
+  headerPad: { paddingHorizontal: spacing.lg },
   // Opaque teal so content sliding up hides behind it; bottom padding is the gap above the sheet.
   sticky: {
     backgroundColor: colors.teal,
