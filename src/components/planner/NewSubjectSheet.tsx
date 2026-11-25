@@ -91,13 +91,17 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
         useNativeDriver: true,
       }).start();
     } else {
+      // Always remove the sheet once it is closed. It used to wait for `finished`, but closing
+      // also hides the keyboard, which resizes the sheet and interrupts the animation
+      // (finished = false): the sheet then stayed mounted with its invisible full-screen backdrop
+      // over the screen, so nothing under it (like Set Exam's "+ New Sub") could be tapped again.
       Animated.timing(progress, {
         toValue: 0,
         duration: 200,
         useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) setMounted(false);
-      });
+      }).start();
+      const done = setTimeout(() => setMounted(false), 220);
+      return () => clearTimeout(done);
     }
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,7 +160,9 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
       navigationBarTranslucent
       onRequestClose={close}>
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { opacity: progress }]}
+        pointerEvents={visible ? 'auto' : 'none'}>
         <Pressable
           style={[StyleSheet.absoluteFill, styles.backdrop]}
           onPress={close}
