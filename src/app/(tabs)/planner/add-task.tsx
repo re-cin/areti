@@ -22,6 +22,7 @@ const SCHEDULE_WARNING_OFF = 'hint.schedulePomodoroWarning.off';
 import { useNotificationSoundNames } from '@/features/audio/sounds';
 import { playChime } from '@/features/audio/playChime';
 import { DEFAULT_POMODORO, loadPomodoroSettings } from '@/features/timer/pomodoroSettings';
+import { setTaskDraft } from '@/features/planner/pendingTask';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -295,12 +296,20 @@ export default function AddTaskScreen() {
     setTimeout(() => void onSchedulePomodoro(), 300);
   };
 
+  // Nothing is saved here: the task is handed to Pomodoro settings, and only its "Save & Schedule"
+  // saves it (and adds it to Upcoming Sessions). "<" there comes back to this form, still filled in.
   const onSchedulePomodoro = async () => {
-    const id = await save();
-    if (id === null) return;
-    backToPlanner();
-    // Pomodoro settings for this task. Saving there adds it to Upcoming Sessions; "<" leaves it as a plain task.
-    router.push({ pathname: '/settings/timer', params: { taskId: String(id), sound } });
+    if (!valid || saving) return;
+    setTaskDraft({
+      editId: editId || undefined,
+      title: name.trim(),
+      subjectId: subjectId!,
+      date,
+      startMinute: startMin,
+      endMinute: endMin,
+      notificationSound: sound,
+    });
+    router.push({ pathname: '/settings/timer', params: { draft: '1', sound } });
   };
 
   return (

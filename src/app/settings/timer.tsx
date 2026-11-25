@@ -1,5 +1,5 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioFocus } from '@/stores/audioFocus';
 import { showNotice } from '@/stores/notice';
 import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
@@ -20,7 +20,9 @@ import {
   type PomodoroSettings,
 } from '@/features/timer/pomodoroSettings';
 import { useTimer } from '@/features/timer/timerStore';
-import { getTaskSummary, scheduleTaskPomodoro, type TaskSummary } from '@/features/timer/timerRepo';
+import { getDraftSummary, getTaskSummary, scheduleTaskPomodoro, type TaskSummary } from '@/features/timer/timerRepo';
+import { clearTaskDraft, getTaskDraft, type TaskDraft } from '@/features/planner/pendingTask';
+import { addTask, updateTask } from '@/db/queries/tasks';
 import { formatClock, startOfDay, MONTHS } from '@/lib/dateHelpers';
 import { Pill } from '@/components/ui/Pill';
 import { backgroundSource, notificationSource, useBackgroundSoundNames, useNotificationSoundNames } from '@/features/audio/sounds';
@@ -67,10 +69,14 @@ export default function TimerSettingsScreen() {
   }, []);
   // Opened from Planner > Add Task > Schedule Pomodoro: saving also schedules that task.
   // Only a task passed in by Add Task counts; a plain visit (gear button) never shows the scheduling card.
-  const params = useLocalSearchParams<{ taskId?: string; sound?: string }>();
+  const params = useLocalSearchParams<{ taskId?: string; sound?: string; draft?: string }>();
   const taskId = typeof params.taskId === 'string' && params.taskId.length > 0 ? params.taskId : undefined;
+  // Add Task > Schedule Pomodoro hands over the task it filled in, NOT saved yet: only Save & Schedule
+  // saves it. Going back drops it (the Add Task form is still there, filled in).
+  const [draft] = useState<TaskDraft | null>(() => (params.draft === '1' ? getTaskDraft() : null));
+  const forTask = Boolean(taskId || draft);
   // Notification sound picked on Add Task (same list as here), used as the starting value.
-  const taskSound = taskId && typeof params.sound === 'string' && params.sound ? params.sound : undefined;
+  const taskSound = forTask && typeof params.sound === 'string' && params.sound ? params.sound : undefined;
 
   // Pause the running session's background sound while this screen is open, so previews don't overlap it.
   const setSettingsOpen = useAudioFocus((st) => st.setSettingsOpen);
@@ -81,14 +87,18 @@ export default function TimerSettingsScreen() {
     }, [setSettingsOpen]),
   );
   const [taskResult, setTaskResult] = useState<{ id: string; row: TaskSummary | null } | null>(null);
-  const task = taskResult?.id === taskId ? taskResult?.row ?? null : null;
+  const summaryKey = taskId ?? (draft ? 'draft' : undefined);
+  const task = taskResult && taskResult.id === summaryKey ? taskResult.row : null;
   useEffect(() => {
-    if (!taskId) return;
+    if (!summaryKey) return;
     let live = true;
-    getTaskSummary(taskId).then(row => { if (live) setTaskResult({ id: taskId, row }); })
-      .catch(() => { if (live) setTaskResult({ id: taskId, row: null }); });
+    const load = draft ? getDraftSummary(draft) : getTaskSummary(taskId!);
+    load.then(row => { if (live) setTaskResult({ id: summaryKey, row }); })
+      .catch(() => { if (live) setTaskResult({ id: summaryKey, row: null }); });
     return () => { live = false; };
-  }, [taskId]);
+  }, [summaryKey, draft, taskId]);
+  // Leaving without Save & Schedule: forget the unsaved task.
+  useEffect(() => () => { if (draft) clearTaskDraft(); }, [draft]);
   const insets = useSafeAreaInsets();
   // Locked while a volume slider is being dragged, so the page does not scroll with your finger.
   const [scrollLocked, setScrollLocked] = useState(false);
@@ -105,13 +115,35 @@ export default function TimerSettingsScreen() {
   const set = <K extends keyof PomodoroSettings>(key: K, value: PomodoroSettings[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
+  const savingRef = useRef(false); // a double tap must not add the task twice
+  const savedDraftId = useRef<string | null>(null);
   const save = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      await saveOnce();
+    } finally {
+      savingRef.current = false;
+    }
+  };
+  const saveOnce = async () => {
     preview.stop();
     await savePomodoroSettings(form);
-    if (taskId) {
+    if (taskId || draft) {
       let scheduled: { date: number } | null = null;
       try {
-        scheduled = await scheduleTaskPomodoro(taskId, form);
+        // The task from Add Task is saved only now (new, or the edited one).
+        // (A retry after a failed schedule reuses the task saved the first time.)
+        let id = taskId;
+        if (draft) {
+          if (!savedDraftId.current) {
+            const { editId, ...input } = draft;
+            savedDraftId.current = editId ? await updateTask(editId, input) : await addTask(input);
+            clearTaskDraft();
+          }
+          id = savedDraftId.current;
+        }
+        scheduled = await scheduleTaskPomodoro(id!, form);
       } catch (e) {
         Alert.alert('Could not schedule the Pomodoro', e instanceof Error ? e.message : String(e));
         return;
@@ -281,7 +313,7 @@ export default function TimerSettingsScreen() {
           />
         </NeoBox>
 
-        <NeoButton label={taskId && task ? 'Save & Schedule' : 'Save Settings'} backgroundColor={colors.terracotta} onPress={save} disabled={!loaded} />
+        <NeoButton label={forTask && task ? 'Save & Schedule' : 'Save Settings'} backgroundColor={colors.terracotta} onPress={save} disabled={!loaded} />
       </ScrollView>
     </View>
   );

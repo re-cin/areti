@@ -232,6 +232,29 @@ export async function getTaskSummary(taskId: string): Promise<TaskSummary | null
   return row ?? null;
 }
 
+/** The same summary for a task that isn't saved yet (Add Task > Schedule Pomodoro). */
+export async function getDraftSummary(draft: {
+  title: string;
+  subjectId: string;
+  date: number;
+  startMinute: number;
+  endMinute: number;
+}): Promise<TaskSummary | null> {
+  const [subject] = await db
+    .select({ name: subjects.name, color: subjects.color })
+    .from(subjects)
+    .where(and(eq(subjects.id, draft.subjectId), isNull(subjects.deletedAt)));
+  if (!subject) return null;
+  return {
+    title: draft.title,
+    subjectName: subject.name,
+    subjectColor: subject.color,
+    date: draft.date,
+    startMinute: draft.startMinute,
+    endMinute: draft.endMinute,
+  };
+}
+
 /**
  * "Schedule Pomodoro" from Add Task: adds the task to Upcoming Sessions on its day and time.
  * Blocks = the task's length divided by the focus time (at least 1). Running it again updates it.
