@@ -15,6 +15,7 @@ import {
   BackHandler,
   Easing,
   Keyboard,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -145,9 +146,16 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
   if (!mounted) return null;
 
   return (
-    // Top layer on both platforms: on Android, raised (elevated) things on the screen underneath,
-    // like Set Exam's buttons, would otherwise draw over the sheet and take its taps.
-    <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents="box-none">
+    // A real pop-up layer (Modal), so the sheet is always above the whole app, whichever screen opens
+    // it. Drawn inside a screen nested in the tabs (Set Exam), it could end up hidden under navigation.
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={close}>
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
         <Pressable
           style={[StyleSheet.absoluteFill, styles.backdrop]}
@@ -306,11 +314,11 @@ export function NewSubjectSheet({ visible, onClose, onCreated }: Props) {
         onClose={() => setCustomColorOpen(false)}
       />
     </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  layer: { zIndex: 1000, elevation: 1000 },
   backdrop: {
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
