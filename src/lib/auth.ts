@@ -49,6 +49,10 @@ export async function signUp(email: string, password: string, displayName: strin
     // Saved as the account's row in public.profile by a database trigger (save_profile_from_signup).
     options: { data: { display_name: cleanDisplayName(displayName) } },
   });
+  // Supabase creates the account first, then sends the code email. With a slow mail server it can
+  // give up waiting for the email (504) after the account exists: carry on to the code screen,
+  // where "Resend code" sends a fresh one if it never arrives.
+  if (error && (error.status === 504 || error.code === 'request_timeout')) throw new AuthError('confirm-email', error.message);
   if (error) throw toAuthError(error);
   // With email confirmation on, Supabase hides "already registered" by returning a user with no identities.
   if (data.user && data.user.identities?.length === 0) throw new AuthError('email-taken');

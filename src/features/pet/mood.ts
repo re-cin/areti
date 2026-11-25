@@ -11,6 +11,17 @@ import type {
 /** An exam this many days away (or fewer) counts as "near". */
 export const EXAM_NEAR_DAYS = 3;
 
+/**
+ * The ghost gets tired only after more than this much study in one day (7 hours), whatever the
+ * daily goal is. Going past the goal itself keeps it happy; reaching the goal plays the celebration.
+ */
+export const TIRED_AFTER_MIN = 7 * 60;
+
+/** More than 7 hours of credited study today. */
+export function isTired(minutesToday: number): boolean {
+  return minutesToday > TIRED_AFTER_MIN;
+}
+
 /** Spec 3.1: Low 0-33, Decent 34-66, High 67-100. */
 export function momentumBand(momentum: number): MomentumBand {
   if (momentum < 34) return 'low';
@@ -31,11 +42,14 @@ export function goalBand(progress: number): GoalBand {
   return 'over';
 }
 
-/** Spec 3.3 mood outcome matrix: MATRIX[momentum][goal]. */
+/**
+ * Spec 3.3 mood outcome matrix: MATRIX[momentum][goal]. Going over the goal (125%+) is as good as
+ * reaching it: tiredness comes from study hours instead (see isTired), not from the goal.
+ */
 const MATRIX: Record<MomentumBand, Record<GoalBand, MatrixMood>> = {
-  low: { low: 'sad', middle: 'neutral', high: 'neutral', over: 'tired' },
-  decent: { low: 'neutral', middle: 'slightlyHappy', high: 'slightlyHappy', over: 'tired' },
-  high: { low: 'slightlyHappy', middle: 'slightlyHappy', high: 'overjoyed', over: 'tired' },
+  low: { low: 'sad', middle: 'neutral', high: 'neutral', over: 'neutral' },
+  decent: { low: 'neutral', middle: 'slightlyHappy', high: 'slightlyHappy', over: 'slightlyHappy' },
+  high: { low: 'slightlyHappy', middle: 'slightlyHappy', high: 'overjoyed', over: 'overjoyed' },
 };
 
 export function matrixMood(momentum: number, progress: number): MatrixMood {
@@ -53,7 +67,8 @@ export function isExamNear(examInDays: number | null): boolean {
  */
 export function resolveExpression(s: PetSituation): DisplayedExpression {
   const progress = goalProgress(s.minutesToday, s.goalMinutes);
-  const base = matrixMood(s.momentum, progress);
+  const tired = isTired(s.minutesToday);
+  const base: MatrixMood = tired ? 'tired' : matrixMood(s.momentum, progress);
   const show = (id: ExpressionId): DisplayedExpression => ({ id: withFallback(id, s.level), slot: id, base });
 
   // 1. Brief expressions.
@@ -70,8 +85,8 @@ export function resolveExpression(s: PetSituation): DisplayedExpression {
 
   const examNear = isExamNear(s.examInDays);
 
-  // 3. Tired family (goal at 125% or more).
-  if (goalBand(progress) === 'over') {
+  // 3. Tired family: more than 7 hours of study today (not tied to the daily goal).
+  if (tired) {
     if (s.session === 'focus') return show('tiredFocus');
     if (s.session === 'idle' && examNear) return show('tiredNervous');
     return show('tired');

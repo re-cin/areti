@@ -72,7 +72,9 @@ describe('daily goal + matrix (spec 3.2, 3.3)', () => {
     expect(matrixMood(10, 0)).toBe('sad');
     expect(matrixMood(50, 0.5)).toBe('slightlyHappy');
     expect(matrixMood(80, 1)).toBe('overjoyed');
-    expect(matrixMood(80, 1.3)).toBe('tired');
+    // Going over the goal is not tiring any more: it stays happy.
+    expect(matrixMood(80, 1.3)).toBe('overjoyed');
+    expect(matrixMood(10, 2)).toBe('neutral');
   });
 });
 
@@ -122,8 +124,17 @@ describe('display priority (spec 4, 5, 6)', () => {
     expect(resolveExpression({ ...base, isSleepPeriod: true }).id).toBe('sleeping');
     expect(resolveExpression({ ...base, isSleepPeriod: true, session: 'focus' }).id).toBe('focused');
   });
+  it('tired only after more than 7 hours of study, not from the daily goal', () => {
+    expect(resolveExpression({ ...base, momentum: 80, minutesToday: 300 }).id).toBe('overjoyed'); // far past the goal
+    expect(resolveExpression({ ...base, minutesToday: 7 * 60 }).id).not.toBe('tired'); // exactly 7 h
+    expect(resolveExpression({ ...base, minutesToday: 7 * 60 + 1 }).id).toBe('tired');
+    expect(resolveExpression({ ...base, minutesToday: 7 * 60 + 1 }).base).toBe('tired');
+  });
+  it('goal celebration still plays when the goal is reached', () => {
+    expect(resolveExpression({ ...base, minutesToday: 120, brief: 'goalCelebration' }).id).toBe('goalCelebration');
+  });
   it('tired resolution table', () => {
-    const t = { ...base, minutesToday: 150 }; // 125%
+    const t = { ...base, minutesToday: 7 * 60 + 30 }; // over 7 hours
     expect(resolveExpression({ ...t, session: 'focus' }).id).toBe('tiredFocus');
     expect(resolveExpression({ ...t, examInDays: 2 }).id).toBe('tiredNervous');
     expect(resolveExpression({ ...t, session: 'focus', examInDays: 2 }).id).toBe('tiredFocus');

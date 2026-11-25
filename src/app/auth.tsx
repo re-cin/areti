@@ -286,6 +286,8 @@ function errorMessage(e: unknown) {
       return 'Enter the code we emailed you to finish creating your account.';
     case 'weak-password':
       return 'That password is too weak. Try a longer one with letters and numbers.';
+    case 'rate-limited':
+      return 'Too many tries for now. Wait a minute, then try again.';
     case 'offline':
       return "Can't reach the server. Check your internet connection and try again.";
     case 'not-configured':

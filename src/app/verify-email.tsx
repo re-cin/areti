@@ -43,8 +43,9 @@ export default function VerifyEmail() {
     setBusy(true);
     try {
       await verifySignUpCode(email, digits);
-      if (router.canDismiss()) router.dismissAll();
-      router.replace('/welcome'); // confirmed and signed in: welcome page, then the Planner
+      // Confirmed and signed in: welcome page, then the Planner. (No dismissAll: there is nothing to
+      // pop in the root stack, which logged "POP_TO_TOP was not handled".)
+      router.replace('/welcome');
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
