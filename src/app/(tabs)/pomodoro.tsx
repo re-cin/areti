@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { setPomodoroVisible, showNotice } from '@/stores/notice';
-import { Animated, PanResponder, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StatusBar, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pill } from '@/components/ui/Pill';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,12 +14,14 @@ import { Text } from '@/components/ui/Text';
 import { formatTimer } from '@/lib/dateHelpers';
 import { useDbQuery } from '@/lib/useDbQuery';
 import { DEFAULT_GHOST, getGhost } from '@/features/pet/petRepo';
+import { RetiTimer, TimerDial } from '@/components/pomodoro/TimerFaces';
+import { usePetView } from '@/hooks/usePetView';
 import { getNotificationPermission, requestNotificationPermission } from '@/features/timer/notifications';
 import { DEFAULT_POMODORO, loadPomodoroSettings } from '@/features/timer/pomodoroSettings';
 import { blockMin } from '@/features/timer/session';
 import { listUpcomingToday, type UpcomingSession } from '@/features/timer/timerRepo';
 import { selectRemainingMs, useTimer, type StartOptions } from '@/features/timer/timerStore';
-import { borders, colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, spacing } from '@/theme';
 
 const PHASE_LABEL = { focus: 'FOCUS', break: 'BREAK', longBreak: 'LONG BREAK' } as const;
 
@@ -35,7 +37,7 @@ export default function PomodoroScreen() {
       return () => setPomodoroVisible(false);
     }, []),
   );
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState(false);
   const [confirmingStop, setConfirmingStop] = useState(false);
@@ -219,6 +221,45 @@ export default function PomodoroScreen() {
 
   const circle = Math.min(width - 96, 290);
 
+  // Two timer designs: the dial, or Reti holding the time on his body. The arrow switches between them.
+  const [retiShown, setRetiShown] = useState(false);
+  const [retiAnim] = useState(() => new Animated.Value(0));
+  const toggleReti = () => {
+    const next = !retiShown;
+    if (next) setRetiShown(true);
+    Animated.timing(retiAnim, { toValue: next ? 1 : 0, duration: 260, useNativeDriver: true }).start(({ finished }) => {
+      if (finished && !next) setRetiShown(false);
+    });
+  };
+  const dialStyle = useMemo(() => ({
+    opacity: retiAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+    transform: [
+      { translateX: retiAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 0.3] }) },
+      { scale: retiAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.85] }) },
+    ],
+  }), [retiAnim, width]);
+  const retiStyle = useMemo(() => ({
+    opacity: retiAnim,
+    transform: [
+      { translateX: retiAnim.interpolate({ inputRange: [0, 1], outputRange: [width * 0.3, 0] }) },
+      { scale: retiAnim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) },
+    ],
+  }), [retiAnim, width]);
+  const pet = usePetView();
+  const retiSize = circle; // the ghost's slot: about the dial's size, so he sits a bit smaller than before
+  const timeText = formatTimer(displayMs);
+  const timerTag = run ? (timer.status === 'paused' ? 'PAUSED' : PHASE_LABEL[run.phase]) : undefined;
+
+  // Two taps in a row on the timer (dial or Reti) open full screen; two more close it.
+  const [fullScreen, setFullScreen] = useState(false);
+  const lastTap = useRef(0);
+  const onTimerTap = () => {
+    const now = Date.now();
+    if (now - lastTap.current < 350) { lastTap.current = 0; setFullScreen(open => !open); }
+    else lastTap.current = now;
+  };
+  const fullSize = Math.min(width * 0.86, height * 0.55);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.page, overflow: 'hidden' }} onLayout={(e) => {
         const h = Math.round(e.nativeEvent.layout.height);
@@ -271,57 +312,25 @@ export default function PomodoroScreen() {
           )}
         </View>
 
-        {/* Timer dial */}
+        {/* Timer: the dial, or (arrow) Reti with the time on his body. Double-tap either for full screen. */}
         <View style={{ alignItems: 'center', marginTop: spacing.lg }}>
-          <View style={{ width: circle + 6, height: circle + 6 }}>
-            <View
-              style={{
-                position: 'absolute',
-                top: 6,
-                left: 6,
-                width: circle,
-                height: circle,
-                borderRadius: circle / 2,
-                backgroundColor: colors.ink,
-              }}
-            />
-            <View
-              style={{
-                width: circle,
-                height: circle,
-                borderRadius: circle / 2,
-                backgroundColor: colors.terracotta,
-                borderWidth: borders.width + 0.5,
-                borderColor: colors.ink,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-              <View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  top: 14,
-                  left: 14,
-                  right: 14,
-                  bottom: 14,
-                  borderRadius: circle,
-                  borderWidth: 1.5,
-                  borderStyle: 'dashed',
-                  borderColor: colors.muted,
-                }}
-              />
-              <Text accessibilityRole="timer" style={{ fontFamily: fonts.semiBold, fontSize: circle * 0.26, lineHeight: circle * 0.3 }}>
-                {formatTimer(displayMs)}
-              </Text>
-              {run && (
-                <View style={{ backgroundColor: colors.ink, borderRadius: radii.pill, paddingHorizontal: 14, paddingVertical: 3 }}>
-                  <Text variant="label" color={colors.white} style={{ fontSize: 12 }}>
-                    {timer.status === 'paused' ? 'PAUSED' : PHASE_LABEL[run.phase]}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
+          <Animated.View pointerEvents={retiShown ? 'none' : 'auto'} style={dialStyle}>
+            <TimerDial size={circle} time={timeText} tag={timerTag} onPress={onTimerTap} />
+          </Animated.View>
+          <Animated.View
+            pointerEvents={retiShown ? 'box-none' : 'none'}
+            style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: circle + 6, alignItems: 'center', justifyContent: 'center' }, retiStyle]}>
+            {retiShown && <RetiTimer size={retiSize} time={timeText} tag={timerTag} expression={pet.expression.id} overlay={pet.overlay}
+              customUrl={pet.custom?.url} onPress={onTimerTap} />}
+          </Animated.View>
+          <Pressable
+            onPress={toggleReti}
+            hitSlop={16}
+            accessibilityRole="button"
+            accessibilityLabel={retiShown ? 'Show the timer dial' : 'Show the timer on Reti'}
+            style={{ position: 'absolute', right: -spacing.sm, top: (circle + 6) / 2 - 14 }}>
+            <Ionicons name={retiShown ? 'chevron-back' : 'chevron-forward'} size={28} color={colors.ink} />
+          </Pressable>
         </View>
 
         {/* Controls */}
@@ -414,6 +423,24 @@ export default function PomodoroScreen() {
           />
         </ScrollView>
       </Animated.View>
+
+      {/* Full screen: just the timer, in whichever design is showing. Double-tap (or X / back) closes it. */}
+      <Modal visible={fullScreen} animationType="fade" statusBarTranslucent onRequestClose={() => setFullScreen(false)}>
+        <StatusBar hidden={fullScreen} />
+        <View style={{ flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' }}>
+          {retiShown
+            ? <RetiTimer size={fullSize * 1.1} time={timeText} tag={timerTag} expression={pet.expression.id} overlay={pet.overlay}
+                customUrl={pet.custom?.url} onPress={onTimerTap} />
+            : <TimerDial size={fullSize} time={timeText} tag={timerTag} onPress={onTimerTap} hint="Double-tap to leave full screen" />}
+          <Text variant="caption" color={colors.muted} style={{ position: 'absolute', bottom: insets.bottom + spacing.xl }}>
+            Double-tap the timer to exit
+          </Text>
+          <Pressable onPress={() => setFullScreen(false)} hitSlop={14} accessibilityRole="button" accessibilityLabel="Leave full screen"
+            style={{ position: 'absolute', top: insets.top + spacing.md, right: spacing.lg }}>
+            <Ionicons name="contract-outline" size={24} color={colors.ink} />
+          </Pressable>
+        </View>
+      </Modal>
 
       <ConfirmDialog
         visible={confirmingStop && !idle}

@@ -15,6 +15,7 @@ import { pickLine } from '@/features/pet';
 import { refreshPetContent } from '@/features/pet/customContent';
 import { renamePet, usePetEvents, usePetView } from '@/hooks/usePetView';
 import { PET_NAME_MAX, usePetStore } from '@/stores/petStore';
+import type { ExpressionId } from '@/features/pet';
 import { colors, spacing } from '@/theme';
 
 /** The hero moves at this share of the scroll speed, so the sheet slides up over the ghost. */
@@ -35,7 +36,13 @@ export default function RetiScreen() {
   const pet = usePetView(rollSeed);
   usePetEvents(pet);
   const talk = usePetStore((s) => s.talk);
+  const previewFor = usePetStore((s) => s.previewFor);
   const scrollRef = useRef<Animated.ScrollView>(null);
+  // Tapped expression: scroll up so Reti is visible while it plays (3 seconds).
+  const preview = (id: ExpressionId) => {
+    previewFor(id);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
 
   const [screenH, setScreenH] = useState(0);
   const [heroH, setHeroH] = useState(0);
@@ -92,7 +99,7 @@ export default function RetiScreen() {
             goalMinutes={pet.goalMinutes}
           />
           {/* Display only: expressions are tried out on the admin site (Pet › Test Reti). */}
-          <ExpressionsGrid level={pet.level.level} unlockedCount={pet.unlockedCount} totalCount={pet.totalCount} />
+          <ExpressionsGrid level={pet.level.level} unlockedCount={pet.unlockedCount} totalCount={pet.totalCount} onPreview={preview} />
           <CustomizeSection
             name={pet.name}
             maxLength={PET_NAME_MAX}

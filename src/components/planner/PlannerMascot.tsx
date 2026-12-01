@@ -3,11 +3,22 @@ import { DEFAULT_GHOST, getGhost } from '@/features/pet/petRepo';
 import { useDbQuery } from '@/lib/useDbQuery';
 import { colors } from '@/theme';
 import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { PetGhost } from '@/components/pet/PetGhost';
+import { usePetView } from '@/hooks/usePetView';
 
-/** The ghost peeking over the task sheet, with Reti's real level and XP (same numbers as the Reti tab). */
+/** Width passed to PetGhost; the ghost is GHOST_W × 40/32 tall. Half of him hides behind the task sheet. */
+const GHOST_W = 80;
+const GHOST_SIZE = (GHOST_W * 40) / 32;
+
+/**
+ * Reti peeking halfway over the task sheet with his live mood (same as the Reti tab), beside his real
+ * level and XP. Tapping him opens the Reti tab.
+ */
 export function PlannerMascot() {
   // Re-reads when the Planner is shown and after any data change (a finished focus block, a sync).
   const ghost = useDbQuery(getGhost, DEFAULT_GHOST);
+  const pet = usePetView();
   return (
     <View style={styles.mascotRow}>
       <View style={styles.levelBox}>
@@ -15,10 +26,8 @@ export function PlannerMascot() {
         <Text variant="caption" color={colors.white}>{ghost.label}</Text>
       </View>
       <View style={styles.mascot}>
-        <View style={styles.eyes}>
-          <View style={styles.eye} />
-          <View style={styles.eye} />
-        </View>
+        <PetGhost expression={pet.expression.id} overlay={pet.overlay} customUrl={pet.custom?.url} width={GHOST_W}
+          onPress={() => router.navigate('/reti')} />
       </View>
     </View>
   );
@@ -42,15 +51,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     marginBottom: 12,
   },
+  // Only the top half shows: the rest tucks behind the task sheet below.
   mascot: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    paddingTop: 22,
-    marginBottom: -24, // tucks behind the sheet
+    width: GHOST_SIZE,
+    height: GHOST_SIZE,
+    marginBottom: -GHOST_SIZE / 2,
   },
-  eyes: { flexDirection: 'row', gap: 14 },
-  eye: { width: 6, height: 10, borderRadius: 3, backgroundColor: colors.white },
 });

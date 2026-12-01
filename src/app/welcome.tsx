@@ -8,7 +8,7 @@ import { NeoButton } from '@/components/ui/NeoButton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { colors, fonts } from '@/theme';
 
-const MASCOT = require('../../assets/images/areti-mascot.png');
+import { RetiStill } from '@/components/pet/RetiStill';
 const CURVE_DEPTH = 48;
 
 /** Teal header with a curved bottom edge (same shape as the Sign In screen). */
@@ -82,7 +82,9 @@ export default function Welcome() {
             <Path d={headerPath(width, headerHeight)} fill={colors.welcomeTeal} />
           </Svg>
         )}
-        <Animated.Image source={MASCOT} style={[styles.mascot, mascotStyle]} accessibilityLabel="Reti the ghost waving hello" />
+        <Animated.View style={[styles.mascot, mascotStyle]}>
+          <RetiStill width={140} height={164} accessibilityLabel="Reti the ghost saying hello" />
+        </Animated.View>
         <Wordmark width={150} backgroundColor={colors.welcomeTeal} />
       </View>
 
@@ -123,7 +125,6 @@ const styles = StyleSheet.create({
   mascot: {
     width: 140,
     height: 164,
-    resizeMode: 'contain',
   },
   body: {
     flex: 1,

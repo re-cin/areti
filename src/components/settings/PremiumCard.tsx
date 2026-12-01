@@ -1,4 +1,4 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { NeoBox } from '@/components/ui/NeoBox';
@@ -7,7 +7,7 @@ import { use24Hour } from '@/features/preferences/preferencesStore';
 import { timeLeftText } from '@/features/subscription/timeLeft';
 import { colors, fonts, spacing } from '@/theme';
 
-const MASCOT = require('../../../assets/images/areti-mascot.png');
+import { RetiStill } from '@/components/pet/RetiStill';
 
 /**
  * Shown in User Settings instead of "Upgrade to Premium" once the user has Premium:
@@ -32,7 +32,7 @@ export function PremiumCard({ info, now }: { info: PremiumInfo; now: number }) {
       <NeoBox backgroundColor={colors.wordmark} shadowColor={colors.tealDark} offset={3} style={styles.card}>
         {/* Reti in a teal bubble (he is dark, so he needs a light background on the black card) */}
         <View style={styles.bubble}>
-          <Image source={MASCOT} style={styles.reti} accessibilityIgnoresInvertColors />
+          <RetiStill width={38} height={44} style={styles.reti} />
           <View style={styles.crown} pointerEvents="none">
             <Icon name="crown" size={20} color={colors.ink} fill={colors.gold} strokeWidth={1.3} />
           </View>
@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     overflow: 'visible',
   },
-  reti: { width: 38, height: 44, resizeMode: 'contain', marginBottom: 2 },
+  reti: { marginBottom: 2 },
   crown: { position: 'absolute', top: -12, right: -6, transform: [{ rotate: '18deg' }] },
   title: { fontFamily: fonts.semiBold, fontSize: 17, color: colors.white },
   line: { fontFamily: fonts.medium, fontSize: 13, color: colors.gold },

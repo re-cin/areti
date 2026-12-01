@@ -55,7 +55,7 @@ const BENEFITS: { label: string; free: boolean }[] = [
   { label: 'Unlimited study scheduler', free: false },
 ];
 
-const MASCOT = require('../../../assets/images/areti-mascot.png');
+import { RetiStill } from '@/components/pet/RetiStill';
 const NO_PRICES: PlanPrice[] = [];
 const ROW_HEIGHT = 52;
 const STAR = '#F4A61B';
@@ -505,8 +505,8 @@ function RunningReti() {
         ]}>
         <Icon name="crown" size={28} color={colors.ink} fill={colors.gold} strokeWidth={1.4} />
       </Animated.View>
-      <Animated.Image
-        source={MASCOT}
+      <Animated.View
+        accessible
         accessibilityLabel="Reti the ghost running"
         style={[
           styles.reti,
@@ -518,8 +518,9 @@ function RunningReti() {
               { rotate: '10deg' }, // leans forward; the flip above mirrors it when he runs left
             ],
           },
-        ]}
-      />
+        ]}>
+        <RetiStill width={RETI_W} height={63} />
+      </Animated.View>
     </View>
   );
 }
@@ -581,7 +582,7 @@ const styles = StyleSheet.create({
   back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   titleWrap: { marginTop: 6 },
   runway: { alignSelf: 'stretch', alignItems: 'center', height: 74, justifyContent: 'flex-end', marginTop: 4 },
-  reti: { width: RETI_W, height: 63, resizeMode: 'contain' },
+  reti: { width: RETI_W, height: 63 },
   crown: { position: 'absolute', bottom: 6, zIndex: 1 }, // on top, so it hops over Reti when they cross at a wall
   title: { fontFamily: fonts.semiBold, fontSize: 60, lineHeight: 72, letterSpacing: 1 },
   sheet: {

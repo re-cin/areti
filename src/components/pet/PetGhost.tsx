@@ -26,14 +26,19 @@ type Props = {
   width?: number;
   /** An expression added on the admin site: a looping WebP of the whole pet, shown instead of body + face. */
   customUrl?: string;
+  /** Drawn on the belly, under the face, and floats with the ghost (e.g. the Pomodoro time). */
+  bodyContent?: React.ReactNode;
 };
+
+/** The belly band on the 360 canvas: solid body under the face on every body. */
+export const BELLY = { top: 188, h: 84 } as const;
 
 /**
  * The big ghost: the expression's body (see bodies.ts) with its face on top, plus the
  * code float and confetti. Still-head bodies play by themselves with the face fixed;
  * the moving-head body is played frame by frame so the face follows the head.
  */
-export function PetGhost({ expression, overlay, onPress, width = 170, customUrl }: Props) {
+export function PetGhost({ expression, overlay, onPress, width = 170, customUrl, bodyContent }: Props) {
   const size = (width * 40) / 32; // square slot, same height as the old placeholder
   const scale = size / CANVAS;
   const bodyId = BODY_FOR[expression];
@@ -88,6 +93,11 @@ export function PetGhost({ expression, overlay, onPress, width = 170, customUrl 
             <GhostFace expression={expression} scale={scale} />
           </SpriteBody>
         )}
+        {bodyContent ? (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: BELLY.top * scale, height: BELLY.h * scale, alignItems: 'center', justifyContent: 'center' }}>
+            {bodyContent}
+          </View>
+        ) : null}
       </Animated.View>
       {confetti && <Confetti size={size} />}
     </Pressable>

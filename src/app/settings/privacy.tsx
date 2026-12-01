@@ -10,7 +10,8 @@ import { Text } from '@/components/ui/Text';
 import { useDbQuery } from '@/lib/useDbQuery';
 import { shareTextFile } from '@/lib/exportFile';
 import { syncNow, type SyncResult } from '@/sync/sync';
-import { clearStudyHistory, exportAllData } from '@/features/account/accountRepo';
+import { clearAllData, clearStudyHistory, clearSubjects, exportAllData } from '@/features/account/accountRepo';
+import { DeleteAccountModal } from '@/components/settings/DeleteAccountModal';
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -79,32 +80,78 @@ export default function PrivacyScreen() {
     }
   };
 
-  const onClear = () =>
-    // areti's white popup: white Cancel, terracotta Clear history.
+  // Wait for the confirm popup to finish closing before opening the next one (iOS).
+  const later = (title: string, message: string) => setTimeout(() => showNotice({ title, message }), 400);
+  const failed = (title: string) => (e: unknown) => later(title, e instanceof Error ? e.message : String(e));
+
+  const onClearHistory = () =>
     showNotice({
       title: 'Clear study history?',
       message:
-        'This erases all your exams, tasks, scheduled Pomodoro sessions and logged focus time, so your statistics, streak and Reti’s level and XP start again, on every phone. Your subjects and settings stay.',
+        'This clears your past study sessions only: the focus time you logged, and finished or past tasks. Your statistics, streak and Reti’s level start again. Your subjects, exams and today’s and upcoming tasks stay.',
       cancelLabel: 'Cancel',
       buttonLabel: 'Clear history',
       onPress: () => {
         useTimer.getState().reset(); // a running session would belong to the cleared history
         clearStudyHistory()
-          .then((count) => {
+          .then(({ tasks, focus }) => {
             void syncNow(); // erase it on the account (and other phones) now, not in a minute
-            // Wait for the confirm popup to finish closing before opening the next one (iOS).
-            setTimeout(() => showNotice({
-              title: 'Study history cleared',
-              message: count === 0
-                ? 'Your exams, tasks and scheduled sessions were erased. There was no focus time logged.'
-                : `Your exams, tasks, scheduled sessions and ${count} logged focus ${count === 1 ? 'session were' : 'sessions were'} erased. Statistics, your streak and Reti start again.`,
-            }), 400);
+            later('Study history cleared', tasks + focus === 0
+              ? 'There were no past sessions to clear.'
+              : `${focus} logged focus ${focus === 1 ? 'session' : 'sessions'} and ${tasks} past ${tasks === 1 ? 'task' : 'tasks'} cleared.`);
           })
-          .catch((e) => {
-            setTimeout(() => showNotice({ title: "Couldn't clear history", message: e instanceof Error ? e.message : String(e) }), 400);
-          });
+          .catch(failed("Couldn't clear history"));
       },
     });
+
+  // The last two need two confirmations: a popup, then typing DELETE.
+  const [typed, setTyped] = useState<null | 'subjects' | 'all'>(null);
+  const [clearing, setClearing] = useState(false);
+  const TEXT = {
+    subjects: {
+      title: 'Clear subjects & study data?',
+      message: 'This deletes all your subjects, exams, tasks and study sessions, past and upcoming, on every phone. Your statistics and Reti’s level start again. Reti’s name and look and your settings stay.',
+      button: 'Continue',
+    },
+    all: {
+      title: 'Clear all app data?',
+      message: 'This deletes everything: your subjects, exams, tasks and study sessions, Reti (his name, level and expressions) and every custom setting, which go back to their defaults, on every phone. Your account and Premium stay.',
+      button: 'Continue',
+    },
+  } as const;
+  const askFirst = (what: 'subjects' | 'all') =>
+    showNotice({
+      title: TEXT[what].title,
+      message: TEXT[what].message,
+      cancelLabel: 'Cancel',
+      buttonLabel: TEXT[what].button,
+      onPress: () => setTimeout(() => setTyped(what), 400), // after the popup has closed
+    });
+  const onConfirmTyped = async () => {
+    if (!typed || clearing) return;
+    setClearing(true);
+    const what = typed;
+    try {
+      useTimer.getState().reset();
+      if (what === 'subjects') {
+        const count = await clearSubjects();
+        void syncNow();
+        setTyped(null);
+        later('Subjects & study data cleared', count === 0 ? 'There was nothing to clear.'
+          : `${count} ${count === 1 ? 'subject' : 'subjects'} and all exams, tasks and study sessions were deleted.`);
+      } else {
+        await clearAllData();
+        void syncNow();
+        setTyped(null);
+        later('App data cleared', 'Everything was erased and your settings are back to their defaults. Your account and Premium stay.');
+      }
+    } catch (e) {
+      setTyped(null);
+      failed(what === 'subjects' ? "Couldn't clear subjects" : "Couldn't clear app data")(e);
+    } finally {
+      setClearing(false);
+    }
+  };
 
   const granted = permission === 'granted';
 
@@ -166,27 +213,43 @@ export default function PrivacyScreen() {
           <IconButton icon="download" backgroundColor={colors.teal} accessibilityLabel="Export data" onPress={onExport} />
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: fonts.semiBold, fontSize: 17 }}>Clear study history</Text>
-            <Text variant="caption" color={colors.muted}>
-              Erase tasks, sessions and statistics
-            </Text>
-          </View>
-          <Pressable onPress={onClear} accessibilityRole="button" accessibilityLabel="Clear history">
-            {({ pressed }) => (
-              <View style={{ transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : [] }}>
-                <NeoBox shadow={!pressed} offset={3} radius={12} backgroundColor={colors.dangerSoft} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
-                  <Icon name="trash" size={16} />
-                  <Text variant="caption" style={{ fontFamily: fonts.medium, fontSize: 14 }}>
-                    Clear History
-                  </Text>
-                </NeoBox>
-              </View>
-            )}
-          </Pressable>
-        </View>
+        <ClearRow title="Clear study history" caption="Past study sessions only. Subjects, exams and upcoming tasks stay." button="Clear" onPress={onClearHistory} divider />
+        <ClearRow title="Clear subjects & study data" caption="All subjects, exams, tasks and sessions, past and upcoming" button="Clear" onPress={() => askFirst('subjects')} divider />
+        <ClearRow title="Clear all app data" caption="Everything, including Reti and your custom settings" button="Clear All" onPress={() => askFirst('all')} />
       </NeoBox>
+      <DeleteAccountModal
+        visible={typed !== null}
+        deleting={clearing}
+        title="Are you sure?"
+        message={typed === 'all'
+          ? 'All your app data, Reti and your settings will be erased. This cannot be undone.'
+          : 'All your subjects, exams, tasks and study sessions will be erased. This cannot be undone.'}
+        onCancel={() => setTyped(null)}
+        onConfirm={() => void onConfirmTyped()}
+      />
     </SettingsScaffold>
+  );
+}
+
+/** One "clear" action: title and caption on the left, a red button on the right. */
+function ClearRow({ title, caption, button, onPress, divider }: { title: string; caption: string; button: string; onPress: () => void; divider?: boolean }) {
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+      divider && { paddingBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: fonts.semiBold, fontSize: 17 }}>{title}</Text>
+        <Text variant="caption" color={colors.muted}>{caption}</Text>
+      </View>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title}>
+        {({ pressed }) => (
+          <View style={{ transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : [] }}>
+            <NeoBox shadow={!pressed} offset={3} radius={12} backgroundColor={colors.dangerSoft} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
+              <Icon name="trash" size={16} />
+              <Text variant="caption" style={{ fontFamily: fonts.medium, fontSize: 14 }}>{button}</Text>
+            </NeoBox>
+          </View>
+        )}
+      </Pressable>
+    </View>
   );
 }

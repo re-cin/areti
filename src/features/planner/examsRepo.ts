@@ -8,6 +8,7 @@ import { bumpData } from '@/stores/dataVersion';
 import { refreshSessionReminders } from '@/features/timer/reminders';
 import { generateSchedule, sessionMinutes, type BusyTime, type SchedulePlan, type WeeklySlot } from './engine';
 import { cancelStudyPlanWork } from './studyPlanLifecycle';
+import { studyGoalBlocks } from './rules';
 import { buildInsights, type PlanInsights } from './insights';
 import {
   SUBSCRIPTION_SETTING_KEY, entitlementsFor, generationsAreLimited,
@@ -40,6 +41,8 @@ export async function createExam(input: { name: string; subjectId: string; date:
   db.transaction((tx) => {
     tx.insert(studyPlans).values({ id, subjectId: input.subjectId, examDate: startOfDay(input.date), difficulty: input.difficulty ?? 3, updatedAt: now }).run();
     tx.insert(settings).values({ key: `exam-name:${id}`, value: JSON.stringify(input.name.trim()), updatedAt: now }).run();
+    // When it was set (the Study plans list can sort by it). Kept apart from updatedAt, which changes on edits.
+    tx.insert(settings).values({ key: `exam-created:${id}`, value: JSON.stringify(now), updatedAt: now }).run();
     if (options.plan === false) tx.insert(settings).values({ key: UNPLANNED_KEY(id), value: 'true', updatedAt: now }).run();
   });
   await regenerateSchedules();
@@ -237,7 +240,8 @@ function calculate(now: Date, override?: { id: string; prefs: ExamPreferences })
     const countDays = (from: number) => {
       let days = 0;
       for (let d = from; d < startOfDay(exam.examDate); d = addDays(d, 1)) {
-        if (!p.excluded.includes(d) && (!p.studyDays || p.studyDays.includes(new Date(d).getDay()))) days++;
+        if (!p.excluded.includes(d) && (!p.studyDays || p.studyDays.includes(new Date(d).getDay()))
+          && (p.useStudySlots === false || weekly[new Date(d).getDay()] !== null)) days++;
       }
       return days;
     };
@@ -247,10 +251,10 @@ function calculate(now: Date, override?: { id: string; prefs: ExamPreferences })
       && (!saved || ['focusCount', 'focusMin', 'start', 'end', 'excluded', 'studyDays', 'dailyGoalMin'].some(key =>
         JSON.stringify(saved[key as keyof ExamPreferences]) !== JSON.stringify(p[key as keyof ExamPreferences])));
     p.planStartDate = saved?.planStartDate ?? today;
-    const workloadChanged = !saved || ['focusCount', 'focusMin'].some(key =>
-      JSON.stringify(saved[key as keyof ExamPreferences]) !== JSON.stringify(p[key as keyof ExamPreferences]));
-    p.totalBlocks = editing && workloadChanged ? completed + countDays(today) * p.focusCount
-      : saved?.totalBlocks ?? Math.max(existing.reduce((sum, s) => sum + s.blocks, 0), countDays(today) * p.focusCount);
+    // Workload = the difficulty's study-hour goal (High 15–20 h, Medium 8–12 h, Low 3–6 h), from the study
+    // days the plan has had since it started (see studyGoalBlocks). Removing days or changing the block
+    // length or count re-works it out; it never drops below what was already studied.
+    p.totalBlocks = Math.max(completed, studyGoalBlocks(exam.difficulty, countDays(p.planStartDate), p.focusCount, p.focusMin));
     prefs.set(exam.id, p);
     let credited = 0;
     for (const row of existing) {
@@ -482,6 +486,22 @@ export async function setExamDone(id: string, done: boolean) {
   await db.insert(settings).values({ key, value, updatedAt: now })
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: now } });
   bumpData();
+}
+
+/**
+ * When each exam was set (epoch ms), for sorting the Study plans list. Exams set before this was
+ * recorded fall back to when their name was saved, then to their last update.
+ */
+export async function getExamCreatedAt(): Promise<Record<string, number>> {
+  const rows = await db.select().from(settings);
+  const out: Record<string, number> = {};
+  for (const plan of await db.select({ id: studyPlans.id, updatedAt: studyPlans.updatedAt }).from(studyPlans)) out[plan.id] = plan.updatedAt;
+  for (const row of rows) if (row.key.startsWith('exam-name:')) out[row.key.slice('exam-name:'.length)] = row.updatedAt;
+  for (const row of rows) if (row.key.startsWith('exam-created:')) {
+    const at = readJson<number | null>(row.value, null);
+    if (typeof at === 'number') out[row.key.slice('exam-created:'.length)] = at;
+  }
+  return out;
 }
 
 export async function getStudyPlanLabels(): Promise<Record<string, string>> {

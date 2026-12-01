@@ -6,6 +6,7 @@ import { refreshSessionReminders } from '@/features/timer/reminders';
 import { cancelStudyPlanWork } from '@/features/planner/studyPlanLifecycle';
 import { regenerateSchedules } from '@/features/planner/examsRepo';
 import { bumpData } from '@/stores/dataVersion';
+import { SUBJECT_NAME_TAKEN, subjectNameTaken } from './subjectName';
 
 export type SubjectRow = { id: string; name: string; color: string };
 
@@ -26,6 +27,7 @@ export async function subjectLookup(): Promise<Map<string, SubjectRow>> {
 
 export async function addSubject(name: string, color: string): Promise<void> {
   const existing = await listSubjects();
+  if (subjectNameTaken(name, existing)) throw new Error(SUBJECT_NAME_TAKEN);
   await db.insert(subjects).values({
     id: newId(),
     name: name.trim(),
@@ -37,6 +39,7 @@ export async function addSubject(name: string, color: string): Promise<void> {
 }
 
 export async function renameSubject(id: string, name: string): Promise<void> {
+  if (subjectNameTaken(name, await listSubjects(), id)) throw new Error(SUBJECT_NAME_TAKEN);
   await db.update(subjects).set({ name: name.trim(), updatedAt: Date.now() }).where(eq(subjects.id, id));
   bumpData();
 }

@@ -6,6 +6,7 @@ import { TextField } from '@/components/ui/TextField';
 import { SubjectColorModal } from '@/components/settings/SubjectColorModal';
 import { addSubject } from '@/db/queries/subjects';
 import { useSubjects } from '@/hooks/useSubjects';
+import { SUBJECT_NAME_TAKEN, subjectNameTaken } from '@/features/subjects/subjectName';
 import { borders, colors, spacing } from '@/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
@@ -128,7 +129,9 @@ export function NewSubjectSheet({ visible, onClose, onCreated, inline = false }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const valid = name.trim().length > 0;
+  // Names are unique (case doesn't matter); checked as you type.
+  const nameTaken = subjectNameTaken(name, subjects);
+  const valid = name.trim().length > 0 && !nameTaken;
 
   const submit = async () => {
     if (!valid || saving) return;
@@ -237,6 +240,11 @@ export function NewSubjectSheet({ visible, onClose, onCreated, inline = false }:
               </Pressable>
             }
           />
+          {nameTaken && (
+            <Text variant="caption" color={colors.dangerDark} style={{ marginTop: 4 }} accessibilityLiveRegion="polite">
+              {SUBJECT_NAME_TAKEN}
+            </Text>
+          )}
 
           {paletteOpen && (
             <View style={styles.swatches}>

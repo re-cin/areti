@@ -3,7 +3,7 @@ import { Text } from '@/components/ui/Text';
 import { colors, radii } from '@/theme';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { plannerColors as extra } from './plannerColors';
-import { examsQuery, getStudyPlanLabels } from '@/features/planner/examsRepo';
+import { examsQuery, getExamCreatedAt, getStudyPlanLabels } from '@/features/planner/examsRepo';
 import { useStudyPlanDeletion } from '@/features/planner/useStudyPlanDeletion';
 import { useDbQuery } from '@/lib/useDbQuery';
 import { useRef, useState } from 'react';
@@ -18,6 +18,7 @@ export function ExamBanner() {
   const { data: exams } = useLiveQuery(examsQuery());
   const { byId } = useSubjects();
   const labels = useDbQuery(getStudyPlanLabels, {} as Record<string, string>);
+  const createdAt = useDbQuery(getExamCreatedAt, {} as Record<string, number>);
   const [plansOpen, setPlansOpen] = useState(false);
   const deletion = useStudyPlanDeletion();
   const afterDismiss = useRef<(() => void) | null>(null);
@@ -28,7 +29,8 @@ export function ExamBanner() {
   };
   const today = useToday();
   const upcoming = exams.filter(exam => exam.examDate >= today && byId.has(exam.subjectId));
-  const availablePlans = exams.filter(exam => byId.has(exam.subjectId));
+  // Finished exams (exam day has passed) are hidden from Study plans.
+  const availablePlans = upcoming;
   const next = upcoming[0];
   const subject = next ? byId.get(next.subjectId) : null;
   const days = next ? Math.max(0, Math.round((next.examDate - today) / 86400000)) : 0;
@@ -47,7 +49,7 @@ export function ExamBanner() {
     </View>
     <StudyPlansSheet visible={plansOpen} plans={availablePlans.map(exam => ({ id: exam.id,
       title: labels[exam.id] ?? `${byId.get(exam.subjectId)?.name ?? 'Subject'} Exam`, subject: byId.get(exam.subjectId)!.name,
-      color: byId.get(exam.subjectId)!.color, examDate: exam.examDate }))}
+      color: byId.get(exam.subjectId)!.color, examDate: exam.examDate, createdAt: createdAt[exam.id] ?? 0 }))}
       onClose={() => setPlansOpen(false)}
       onDismiss={() => { const action = afterDismiss.current; afterDismiss.current = null; action?.(); }}
       onView={id => closeThen(() => router.push({ pathname: '/planner/exam-study-plan', params: { id } }))}

@@ -15,6 +15,7 @@ import { deleteStudyPlan, examsQuery, getExamCardState, getStudyPlanLabels, setE
 import { useTimer } from '@/features/timer/timerStore';
 import { useSubjects } from '@/hooks/useSubjects';
 import { useTaskDays } from '@/hooks/useTaskDays';
+import { dayColors } from '@/features/planner/dayColors';
 import { useTasksByDay } from '@/hooks/useTasksByDay';
 import { useTasksForDate } from '@/hooks/useTasksForDate';
 import { useDbQuery } from '@/lib/useDbQuery';
@@ -189,7 +190,8 @@ export default function PlannerScreen() {
     }
   };
   const deletingExams = selectedItems.some(i => i.exam);
-  const markedDays = useTaskDays(days[0], days[6]);
+  const weekTasks = useTaskDays(days[0], days[6]);
+  const weekColors = dayColors(weekTasks, exams, subjectId => byId.get(subjectId)?.color);
 
   // Month view (opened from the calendar icon)
   const [expanded, setExpanded] = useState(false);
@@ -303,7 +305,7 @@ export default function PlannerScreen() {
             <Animated.View style={[styles.dayStripInner, trackStyle]}>
               <Animated.View style={weekRowStyle} pointerEvents={expanded ? 'none' : 'auto'}>
                 <RNAnimated.View {...weekSwipe.handlers} style={{ transform: [{ translateX: weekSwipe.x }] }}>
-                  <DayRow days={days} selectedDate={selectedDate} markedDays={markedDays} examDays={new Set(examsByDay.keys())} onSelect={selectDay} />
+                  <DayRow days={days} selectedDate={selectedDate} dayColors={weekColors} onSelect={selectDay} />
                 </RNAnimated.View>
               </Animated.View>
               <Animated.View

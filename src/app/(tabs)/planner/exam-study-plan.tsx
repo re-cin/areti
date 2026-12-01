@@ -3,11 +3,11 @@ import { ProtectedSubjectsSheet } from '@/components/planner/ProtectedSubjectsSh
 import type { StudyPlanAccess } from '@/components/planner/PlanAccessCard';
 import { Text } from '@/components/ui/Text';
 import {
-  DEFAULT_EXAM_PREFERENCES, examName, getExam, getExamAccess, getExamPreferences, getPlanInsights, getProtectedSubjectIds,
+  DEFAULT_EXAM_PREFERENCES, examName, examsQuery, getExam, getExamAccess, getExamPreferences, getPlanInsights, getProtectedSubjectIds,
   getStudyPlanLabels, previewStudySchedule, saveProtectedSubjectIds, saveStudySchedule,
   updateExam, updateExamDifficulty, type ExamPreferences,
 } from '@/features/planner/examsRepo';
-import { showComingSoon } from '@/features/account/accountAlerts';
+import { dayColors } from '@/features/planner/dayColors';
 import { PremiumRequiredError } from '@/features/subscription/entitlements';
 import { GenerationLimitError } from '@/features/subscription/generationQuota';
 import { getGenerationQuota } from '@/features/subscription/generationQuotaRepo';
@@ -18,6 +18,7 @@ import { useSubjects } from '@/hooks/useSubjects';
 import { useTasksForDate } from '@/hooks/useTasksForDate';
 import { useToday } from '@/hooks/useToday';
 import { addMonths, startOfDay } from '@/lib/dates';
+import { useDbQuery } from '@/lib/useDbQuery';
 import { useDataVersion } from '@/stores/dataVersion';
 import { colors, spacing } from '@/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -26,6 +27,7 @@ import { Alert, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Exam = NonNullable<Awaited<ReturnType<typeof getExam>>>;
+const loadExams = async () => examsQuery();
 
 export default function ExamStudyPlanScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,6 +42,10 @@ export default function ExamStudyPlanScreen() {
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [prefs, setPrefs] = useState<ExamPreferences>({ ...DEFAULT_EXAM_PREFERENCES });
   const [selectedDate, setSelectedDate] = useState(() => startOfDay(Date.now()));
+  // The month the calendar shows. Kept apart from the selected day so moving months doesn't
+  // highlight the same date number in every month.
+  const [calendarMonth, setCalendarMonth] = useState(() => startOfDay(Date.now()));
+  const showDate = useCallback((date: number) => { setSelectedDate(date); setCalendarMonth(date); }, []);
   const [excludedDraft, setExcludedDraft] = useState<number[]>([]);
   const [editingDates, setEditingDates] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
@@ -92,14 +98,14 @@ export default function ExamStudyPlanScreen() {
       if (planAccess.entitlements.tier !== 'premium') refreshQuota();
       if (firstLoad) {
         setPrefs({ ...DEFAULT_EXAM_PREFERENCES, ...saved, longBreakMin: Math.max(30, saved?.longBreakMin ?? 30) });
-        setSelectedDate(startOfDay(Date.now()));
+        showDate(startOfDay(Date.now()));
         dateSelectedByUser.current = false;
         initialized.current = id;
       }
       setLoadError(''); setLoaded(true);
     })().catch(error => { if (live) setLoadError(String(error)); });
     return () => { live = false; };
-  }, [id, version, refreshQuota, focusCount]);
+  }, [id, version, refreshQuota, focusCount, showDate]);
 
   useEffect(() => {
     if (!loaded || !id || !access.loaded) return;
@@ -110,12 +116,12 @@ export default function ExamStudyPlanScreen() {
       previewStudySchedule(id, prefs).then(result => {
         if (!live) return;
         setPreview(result.sessions); setShortfall(result.shortfallBlocks); setPreviewError('');
-        if (!dateSelectedByUser.current && result.sessions[0]) setSelectedDate(result.sessions[0].date);
+        if (!dateSelectedByUser.current && result.sessions[0]) showDate(result.sessions[0].date);
       }).catch(error => { if (live) { setPreview([]); setPreviewError(String(error)); } })
         .finally(() => { if (live) setLoadingPreview(false); });
     }, 180);
     return () => { live = false; clearTimeout(timeout); };
-  }, [id, loaded, prefs, version, access.loaded]);
+  }, [id, loaded, prefs, version, access.loaded, showDate]);
 
   const cards = useMemo<StudyPlanCard[]>(() => {
     // This Exam: every session of this exam, all days, in date order (each card shows its day).
@@ -140,6 +146,15 @@ export default function ExamStudyPlanScreen() {
     return [...generated, ...manual].sort((a, b) => a.startMinute - b.startMinute);
   }, [preview, selectedDate, byId, labels, protectedIds, prefs.scope, todo, exam?.id]);
 
+  const allExams = useDbQuery(loadExams, [] as Awaited<ReturnType<typeof loadExams>>);
+  // Calendar colours: this exam's sessions (This Exam) or every exam's (All Exams), plus every exam day.
+  const colorsByDay = useMemo(() => dayColors(
+    preview.filter(session => prefs.scope === 'all' || session.planId === exam?.id),
+    allExams.map(e => exam && e.id === exam.id ? { ...e, examDate: exam.examDate, difficulty: exam.difficulty } : e),
+    subjectId => byId.get(subjectId)?.color,
+    { preferExamId: exam?.id },
+  ), [preview, prefs.scope, exam, allExams, byId]);
+
   const persist = async (next: ExamPreferences, leave: boolean, options: { useGeneration?: boolean } = {}) => {
     if (!exam || saving) return;
     setSaving(true);
@@ -160,9 +175,10 @@ export default function ExamStudyPlanScreen() {
     finally { setSaving(false); }
   };
   const upgrade = (message?: string) => {
-    // Payments aren't built yet; this is the single place that will open the upgrade flow.
-    if (message) Alert.alert('Premium feature', message, [{ text: 'Not now', style: 'cancel' }, { text: 'See Premium', onPress: () => showComingSoon('Premium') }]);
-    else showComingSoon('Premium');
+    // The single place that opens the Premium prices screen.
+    const open = () => router.push('/settings/subscription');
+    if (message) Alert.alert('Premium feature', message, [{ text: 'Not now', style: 'cancel' }, { text: 'See Premium', onPress: open }]);
+    else open();
   };
   const pickTime = (key: 'start' | 'end') => {
     const value = prefs[key];
@@ -209,7 +225,7 @@ export default function ExamStudyPlanScreen() {
   return <SafeAreaView style={styles.root} edges={['top']}>
     <ExamStudyPlanContent title={title} subjectName={subject?.name ?? 'Subject'} subjectColor={subject?.color ?? colors.exam}
       difficulty={exam.difficulty} examDate={exam.examDate}
-      today={today} selectedDate={selectedDate} prefs={prefs} excluded={editingDates ? excludedDraft : prefs.excluded}
+      today={today} selectedDate={selectedDate} calendarMonth={calendarMonth} dayColors={colorsByDay} prefs={prefs} excluded={editingDates ? excludedDraft : prefs.excluded}
       editingDates={editingDates} extraOpen={extraOpen} sessions={cards} shortfall={shortfall} error={previewError} status={status}
       access={access}
       saving={saving || deletion.busy} deleting={deletion.busy} loadingPreview={loadingPreview} protectedCount={protectedIds.length}
@@ -218,12 +234,12 @@ export default function ExamStudyPlanScreen() {
         subject: () => router.push({ pathname: '/planner/set-exam', params: { id } }),
         difficulty: changeDifficulty, examDate: pickExamDate, preferences: () => router.push('/settings/preferences'),
         scope: scope => setPrefs(p => ({ ...p, scope })),
-        changeCalendar: direction => { dateSelectedByUser.current = true; setSelectedDate(date => addMonths(date, direction)); },
+        changeCalendar: direction => { dateSelectedByUser.current = true; setCalendarMonth(month => addMonths(month, direction)); },
         selectDate: date => {
           if (editingDates) {
             if (date < today || date >= exam.examDate) return;
             setExcludedDraft(old => old.includes(date) ? old.filter(d => d !== date) : [...old, date]);
-          } else { dateSelectedByUser.current = true; setSelectedDate(date); }
+          } else { dateSelectedByUser.current = true; showDate(date); }
         },
         editDates: () => { setExcludedDraft([...prefs.excluded]); setEditingDates(true); },
         cancelDates: () => setEditingDates(false), saveDates: () => void persist({ ...prefs, excluded: excludedDraft }, false, { useGeneration: false }), // a date correction: free

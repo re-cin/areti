@@ -15,7 +15,7 @@ type PetLiveState = {
   brief: BriefEvent | null;
   /** Tap counter used to rotate dialogue lines. */
   talkIndex: number;
-  /** DEV ONLY: expression forced from the Expressions grid to check its art. */
+  /** An expression tapped in the Expressions list, shown for a few seconds (null = the real mood). */
   preview: ExpressionId | null;
   setSession: (session: SessionState) => void;
   playBrief: (brief: BriefEvent) => void;
@@ -23,7 +23,13 @@ type PetLiveState = {
   talk: () => void;
   /** Tap a tile to preview it; tap it again to go back to the real mood. */
   togglePreview: (id: ExpressionId) => void;
+  /** Plays a tapped expression for PREVIEW_MS, then the ghost goes back to its real mood. */
+  previewFor: (id: ExpressionId) => void;
 };
+
+/** How long a tapped expression plays before the ghost returns to its real mood. */
+export const PREVIEW_MS = 3000;
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const usePetStore = create<PetLiveState>((set) => ({
   session: 'idle',
@@ -35,10 +41,15 @@ export const usePetStore = create<PetLiveState>((set) => ({
   endBrief: () => set({ brief: null }),
   talk: () => set((s) => ({ talkIndex: s.talkIndex + 1 })),
   togglePreview: (id) => set((s) => ({ preview: s.preview === id ? null : id, talkIndex: 0 })),
+  previewFor: (id) => {
+    if (previewTimer) clearTimeout(previewTimer);
+    set({ preview: id, talkIndex: 0 });
+    previewTimer = setTimeout(() => {
+      previewTimer = null;
+      set({ preview: null, talkIndex: 0 });
+    }, PREVIEW_MS);
+  },
 }));
 
-/**
- * Was: the Expressions grid could be tapped to preview any expression. Off now: expressions are
- * tried out on the admin site (Pet › Test Reti) instead, so the app always shows the real mood.
- */
-export const EXPRESSION_PREVIEW = false;
+/** Tapping an unlocked expression in the Expressions list plays it for 3 seconds. */
+export const EXPRESSION_PREVIEW = true;

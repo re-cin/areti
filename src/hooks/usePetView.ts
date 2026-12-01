@@ -32,6 +32,8 @@ import {
 import { usePetContent } from '@/features/pet/customContent';
 import { startOfDay } from '@/lib/dates';
 import { EXPRESSION_PREVIEW, PET_NAME_MAX, usePetStore } from '@/stores/petStore';
+import { useTimer } from '@/features/timer/timerStore';
+import type { SessionState } from '@/features/pet';
 
 const DAY_MS = 86_400_000;
 
@@ -73,11 +75,14 @@ export function usePetView(rollSeed = 0) {
   const today = startOfDay(now);
 
   const { data: log, updatedAt: logLoadedAt } = useLiveQuery(focusLogQuery());
-  const { data: exams } = useLiveQuery(nextExamQuery(today), [today]);
+  // The nearest exam after today (Reti is nervous the whole day before it).
+  const { data: exams } = useLiveQuery(nextExamQuery(today + DAY_MS), [today]);
   const { data: ghostRows } = useLiveQuery(ghostQuery());
   const { data: settingRows, updatedAt: settingsLoadedAt } = useLiveQuery(petSettingsQuery());
 
-  const session = usePetStore((s) => s.session);
+  // Focus time on the Pomodoro timer: Reti shows Focused (or an added Focused variant); on breaks, his mood.
+  const session = useTimer((t): SessionState =>
+    t.status === 'running' && t.run ? (t.run.phase === 'focus' ? 'focus' : 'break') : 'idle');
   const brief = usePetStore((s) => s.brief);
   const talkIndex = usePetStore((s) => s.talkIndex);
   const preview = usePetStore((s) => (EXPRESSION_PREVIEW ? s.preview : null));

@@ -40,12 +40,18 @@ const openEyes = (h = 37, cy = 22) => (
     <Rect x={108} y={cy - h / 2} width={22} height={h} rx={11} {...fill} />
   </>
 );
-/** Determined: the lid slopes down toward the nose, like an angry look ("\\ /"). */
-const focusedEyes = (
-  <>
-    <Path d="M4 19L26 28V33a11 11 0 0 1-22 0Z" {...fill} />
-    <Path d="M130 19L108 28V33a11 11 0 0 0 22 0Z" {...fill} />
-  </>
+/**
+ * Focused: each eye is a flame (outline with a hollow core), drawn in its own FLAME box and
+ * flickered by FireEyes. Eye centres stay at x 15 / 119.
+ */
+const FLAME = { w: 26, h: 40, top: 2, left: [2, 106] } as const;
+const flame = (
+  <Path
+    fillRule="evenodd"
+    d="M13 40C4 40 0 33 0 26C0 17 6 13 8 4C11 9 12 13 14 14C15 9 17 5 21 0C22 9 26 15 26 25C26 33 21 40 13 40Z
+       M13 36C9 36 7 33 7 29C7 25 10 22 11 18C13 21 14 24 16 24C17 22 18 20 19 19C20 23 20 26 20 29C20 33 17 36 13 36Z"
+    {...fill}
+  />
 );
 /** Droopy: the lid cuts the top of each eye, sloping down toward the outer corner. */
 const droopyEyes = (
@@ -107,6 +113,8 @@ const TIRED_SWEAT: Drop[] = [
 
 type Face = {
   eyes: React.ReactNode;
+  /** Flame eyes that flicker (Focused). Replaces `eyes`. */
+  fire?: boolean;
   mouth: React.ReactNode;
   sweat?: Drop[];
   blink?: boolean;
@@ -120,7 +128,7 @@ const FACES: Record<ExpressionId, Face> = {
   slightlyHappy: { eyes: openEyes(), mouth: smile, blink: true },
   overjoyed: { eyes: archEyes, mouth: openMouth },
   sad: { eyes: openEyes(28, 26), mouth: frown, blink: true },
-  focused: { eyes: focusedEyes, mouth: caretMouth, blink: true },
+  focused: { eyes: null, fire: true, mouth: caretMouth },
   tired: { eyes: droopyEyes, mouth: flatMouth, sweat: TIRED_SWEAT, blink: true },
   sleeping: { eyes: closedEyes, mouth: dotMouth },
   nervous: { eyes: openEyes(), mouth: wavyMouth, blink: true },
@@ -150,6 +158,25 @@ function useBlink(enabled: boolean) {
     );
   }, [enabled, closed]);
   return useAnimatedStyle(() => ({ transform: [{ scaleY: 1 - 0.9 * closed.value }] }));
+}
+
+/** One flame eye: stretches and leans from its base, a little out of step with the other. */
+function FlameEye({ index, scale, still }: { index: number; scale: number; still: boolean }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    if (still) { t.value = 0; return; }
+    const step = (to: number, ms: number) => withTiming(to, { duration: ms });
+    t.value = withDelay(index * 90, withRepeat(withSequence(step(1, 160), step(-0.6, 140), step(0.7, 180), step(-1, 150), step(0, 170)), -1));
+  }, [still, index, t]);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scaleY: 1 + 0.08 * t.value }, { scaleX: 1 - 0.05 * t.value }, { rotate: `${(index ? -3 : 3) * t.value}deg` }],
+  }));
+  return (
+    <Animated.View
+      style={[{ position: 'absolute', left: FLAME.left[index] * scale, top: FLAME.top * scale, width: FLAME.w * scale, height: FLAME.h * scale, transformOrigin: 'bottom' }, style]}>
+      <Svg width={FLAME.w * scale} height={FLAME.h * scale} viewBox={`0 0 ${FLAME.w} ${FLAME.h}`}>{flame}</Svg>
+    </Animated.View>
+  );
 }
 
 /**
@@ -218,12 +245,16 @@ export function GhostFace({ expression, scale, still = false }: { expression: Ex
           {sweatDrop}
         </Svg>
       ))}
+      {face.fire ? <>
+        <FlameEye index={0} scale={scale} still={still} />
+        <FlameEye index={1} scale={scale} still={still} />
+      </> : null}
       {/* Eyes, squashed around the eye line when blinking */}
-      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: w, height: EYE_BAND * scale }, blinkStyle]}>
+      {!face.fire && <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: w, height: EYE_BAND * scale }, blinkStyle]}>
         <Svg width={w} height={EYE_BAND * scale} viewBox={`0 0 ${FACE_BOX.w} ${EYE_BAND}`}>
           {face.eyes}
         </Svg>
-      </Animated.View>
+      </Animated.View>}
     </View>
   );
 }

@@ -100,12 +100,13 @@ export async function deleteTask(id: string) {
   void refreshSessionReminders();
 }
 
-/** Tasks between two days (inclusive). Used for the "has tasks" dots on the day strip. */
+/** Tasks between two days (inclusive), in start order. Used for the coloured dots on the day strip. */
 export const tasksInRangeQuery = (from: number, to: number) =>
   db
-    .select({ date: tasks.date })
+    .select({ date: tasks.date, subjectId: tasks.subjectId, planId: tasks.planId })
     .from(tasks)
-    .where(and(gte(tasks.date, from), lte(tasks.date, to), isNull(tasks.deletedAt)));
+    .where(and(gte(tasks.date, from), lte(tasks.date, to), isNull(tasks.deletedAt)))
+    .orderBy(asc(tasks.date), asc(tasks.startMinute));
 
 /** Tasks between two days (inclusive) with what the month calendar's chips need, sorted by day then start time. */
 export const taskChipsInRangeQuery = (from: number, to: number) =>

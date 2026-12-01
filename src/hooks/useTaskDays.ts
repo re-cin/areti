@@ -2,8 +2,8 @@ import { tasksInRangeQuery } from '@/db/queries/tasks';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
-/** The set of days (epoch ms) that have at least one task between `from` and `to`. */
+/** The tasks (day, subject, exam) between `from` and `to`, in start order, for the day strip's dots. */
 export function useTaskDays(from: number, to: number) {
   const { data } = useLiveQuery(tasksInRangeQuery(from, to), [from, to]);
-  return useMemo(() => new Set(data.map((r) => r.date)), [data]);
+  return useMemo(() => data.map(r => ({ date: r.date, subjectId: r.subjectId, planId: r.planId })), [data]);
 }

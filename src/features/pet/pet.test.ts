@@ -136,14 +136,18 @@ describe('display priority (spec 4, 5, 6)', () => {
   it('tired resolution table', () => {
     const t = { ...base, minutesToday: 7 * 60 + 30 }; // over 7 hours
     expect(resolveExpression({ ...t, session: 'focus' }).id).toBe('tiredFocus');
-    expect(resolveExpression({ ...t, examInDays: 2 }).id).toBe('tiredNervous');
-    expect(resolveExpression({ ...t, session: 'focus', examInDays: 2 }).id).toBe('tiredFocus');
+    expect(resolveExpression({ ...t, examInDays: 1 }).id).toBe('tiredNervous');
+    expect(resolveExpression({ ...t, session: 'focus', examInDays: 1 }).id).toBe('tiredFocus');
     expect(resolveExpression({ ...t, session: 'break' }).id).toBe('tired');
     expect(resolveExpression({ ...t, level: 1, session: 'focus' }).id).toBe('tired');
   });
-  it('nervous when an exam is within 3 days', () => {
-    expect(resolveExpression({ ...base, examInDays: 3 }).id).toBe('nervous');
-    expect(resolveExpression({ ...base, examInDays: 4 }).id).not.toBe('nervous');
+  it('nervous for the whole day before an exam (not earlier, not on exam day)', () => {
+    expect(resolveExpression({ ...base, examInDays: 1 }).id).toBe('nervous');
+    expect(resolveExpression({ ...base, examInDays: 2 }).id).not.toBe('nervous');
+    expect(resolveExpression({ ...base, examInDays: 0 }).id).not.toBe('nervous');
+    // Focus time wins over nervous; events (celebration) still play.
+    expect(resolveExpression({ ...base, examInDays: 1, session: 'focus' }).id).toBe('focused');
+    expect(resolveExpression({ ...base, examInDays: 1, brief: 'memoryFlash' }).id).toBe('memoryFlash');
     // Locked Nervous shows the base mood instead.
     expect(resolveExpression({ ...base, level: 5, examInDays: 1 }).id).toBe('neutral');
     expect(resolveExpression({ ...base, level: 5, momentum: 10, examInDays: 1 }).id).toBe('sad');

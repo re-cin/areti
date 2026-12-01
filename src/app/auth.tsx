@@ -24,7 +24,7 @@ import { showWelcome } from '@/lib/welcome';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { colors, fonts } from '@/theme';
 
-const MASCOT = require('../../assets/images/areti-mascot.png');
+import { RetiStill } from '@/components/pet/RetiStill';
 
 const MODES = ['Sign In', 'Sign Up'] as const;
 type Mode = (typeof MODES)[number];
@@ -144,11 +144,9 @@ export default function Auth() {
               </Svg>
             </Animated.View>
           )}
-          <Animated.Image
-            source={MASCOT}
-            style={[styles.mascot, fromOnboarding ? null : fadeStyle, floatStyle]}
-            accessibilityLabel="Reti the ghost"
-          />
+          <Animated.View style={[styles.mascot, fromOnboarding ? null : fadeStyle, floatStyle]}>
+            <RetiStill width={105} height={123} />
+          </Animated.View>
           <Animated.View style={[styles.wordmark, fadeStyle]}>
             <Wordmark width={133} backgroundColor={colors.welcomeTeal} />
           </Animated.View>

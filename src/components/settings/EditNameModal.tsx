@@ -14,6 +14,8 @@ type Props = {
   onSave: (name: string) => void;
   title?: string;
   placeholder?: string;
+  /** Checked as you type: a message (e.g. "already exists") blocks Save and shows under the field. */
+  validate?: (name: string) => string | null;
 };
 
 /** Small centered card for changing the display name. */
@@ -22,11 +24,12 @@ export function EditNameModal(props: Props) {
   return <EditNameForm key={`${props.visible}:${props.initialName}`} {...props} />;
 }
 
-function EditNameForm({ visible, initialName, onCancel, onSave, title = 'Edit name', placeholder = 'Your name' }: Props) {
+function EditNameForm({ visible, initialName, onCancel, onSave, title = 'Edit name', placeholder = 'Your name', validate }: Props) {
   const [name, setName] = useState(initialName);
 
   const trimmed = name.trim();
-  const save = () => trimmed && onSave(trimmed);
+  const problem = trimmed ? validate?.(trimmed) ?? null : null;
+  const save = () => trimmed && !problem && onSave(trimmed);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
@@ -44,12 +47,13 @@ function EditNameForm({ visible, initialName, onCancel, onSave, title = 'Edit na
             returnKeyType="done"
             onSubmitEditing={save}
           />
+          {problem && <Text style={styles.problem} accessibilityLiveRegion="polite">{problem}</Text>}
           <View style={styles.buttons}>
             <NeoButton label="Cancel" onPress={onCancel} backgroundColor={colors.white} style={styles.button} />
             <NeoButton
               label="Save"
               onPress={save}
-              disabled={!trimmed}
+              disabled={!trimmed || Boolean(problem)}
               backgroundColor={colors.terracotta}
               style={styles.button}
             />
@@ -75,6 +79,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     fontSize: 18,
     color: colors.ink,
+  },
+  problem: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.dangerDark,
+    marginTop: -6,
   },
   buttons: {
     flexDirection: 'row',

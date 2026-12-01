@@ -136,7 +136,8 @@ it('reschedules missed work without resetting the original workload', async () =
   jest.setSystemTime(late);
   const result = await regenerateSchedules(late);
   expect(activeSessions().every(s => s.date > day)).toBe(true);
-  expect(result.shortfallByPlan[id]).toBe(4);
+  // Medium needs 8 h (20 blocks); after missing today, 2 evenings of 7–9 PM hold 8 of them.
+  expect(result.shortfallByPlan[id]).toBe(12);
   expect((await getExamPreferences(id))?.totalBlocks).toBe(original?.totalBlocks);
   await saveStudySchedule(id, { ...DEFAULT_EXAM_PREFERENCES });
   expect((await getExamPreferences(id))?.totalBlocks).toBe(original?.totalBlocks);
@@ -155,7 +156,7 @@ it('preserves completed tasks, focus history and locked sessions', async () => {
   expect(activeTasks().find(t => t.id === first.id)?.done).toBe(true);
   expect(activeSessions().find(s => s.id === second.id)).toMatchObject({ locked: true, startMinute: second.startMinute });
   expect(db.select().from(focusSessions).all()).toHaveLength(1);
-  expect((await getExamPreferences(id))?.totalBlocks).toBe(12);
+  expect((await getExamPreferences(id))?.totalBlocks).toBe(20); // Medium: 8 h minimum
 });
 
 it('moves generated work around newly added manual tasks', async () => {
@@ -188,7 +189,7 @@ it('keeps partially completed missed blocks as history and carries only unfinish
   expect(history?.completedBlocks).toBe(1);
   expect(history?.blocks).toBe(1);
   expect(activeTasks().find(t => t.id === first.id)?.done).toBe(true);
-  expect(result.shortfallBlocks).toBe(3);
+  expect(result.shortfallBlocks).toBe(15);
 });
 
 it('rejects invalid settings without deleting an existing schedule', async () => {
@@ -202,11 +203,12 @@ it('regenerates an edited exam without replacing the exam or resetting its workl
   const id = await createExam({ name: 'Math final', subjectId: 'math', date: addDays(day, 3) });
   await updateExam(id, { name: 'Final rescheduled', subjectId: 'math', date: addDays(day, 1) });
   expect(activeSessions().every(s => s.date < addDays(day, 1))).toBe(true);
-  expect((await getExamPreferences(id))?.totalBlocks).toBe(12);
+  expect((await getExamPreferences(id))?.totalBlocks).toBe(20); // Medium: 8 h minimum
   expect(db.select().from(studyPlans).all()).toHaveLength(1);
   expect(activeTasks().every(t => t.title === 'Final rescheduled')).toBe(true);
   await updateExam(id, { name: 'Later exam', subjectId: 'math', date: addDays(day, 4) });
-  expect((await regenerateSchedules()).shortfallBlocks).toBe(0);
+  // 4 evenings of 7–9 PM hold 16 of Medium's 20 blocks (8 h).
+  expect((await regenerateSchedules()).shortfallBlocks).toBe(4);
 });
 
 it('previews changes without writing, and atomically rolls back a failed save', async () => {
@@ -250,8 +252,8 @@ it('keeps excluded-day work outstanding rather than silently dropping it', async
   const id = await createExam({ name: 'Math final', subjectId: 'math', date: addDays(day, 3) });
   const result = await saveStudySchedule(id, { ...DEFAULT_EXAM_PREFERENCES, excluded: [day] });
   expect(activeSessions().every(s => s.date !== day)).toBe(true);
-  expect((await getExamPreferences(id))?.totalBlocks).toBe(12);
-  expect(result.shortfallByPlan[id]).toBe(4);
+  expect((await getExamPreferences(id))?.totalBlocks).toBe(20); // the 8 h minimum stays
+  expect(result.shortfallByPlan[id]).toBe(12); // 2 evenings of 7–9 PM can't hold it all: still outstanding
 });
 
 it('keeps a session studied early from duplicating its remaining blocks', async () => {
@@ -266,7 +268,7 @@ it('keeps a session studied early from duplicating its remaining blocks', async 
   expect(activeSessions().reduce((sum, s) => sum + s.blocks, 0)).toBe(8);
 });
 
-it('rebalances unfinished exams when exam difficulty changes, without changing the target', async () => {
+it('changes the hour goal with the difficulty and schedules the harder exam first', async () => {
   db.insert(subjects).values({ id: 'science', name: 'Science', color: '#ffffff', updatedAt: now.getTime() }).run();
   const math = await createExam({ name: 'Math final', subjectId: 'math', date: addDays(day, 3) });
   const science = await createExam({ name: 'Science final', subjectId: 'science', date: addDays(day, 3) });
@@ -276,8 +278,11 @@ it('rebalances unfinished exams when exam difficulty changes, without changing t
   await regenerateSchedules();
   const blocks = (id: string) => activeSessions().filter(s => s.planId === id).reduce((sum, s) => sum + s.blocks, 0);
   expect(blocks(science)).toBeGreaterThan(blocks(math));
-  expect(blocks(math)).toBeGreaterThan(0);
-  expect((await getExamPreferences(science))?.totalBlocks).toBe(before);
+  // High needs 15 h (36 blocks) instead of Medium's 8 h; Low only 3 h (8 blocks).
+  expect((await getExamPreferences(science))?.totalBlocks).toBe(36);
+  expect(before).toBe(20);
+  // Low: 3 days × 100 min = 5 h, between its 3 and 6 h, so one full set every day.
+  expect((await getExamPreferences(math))?.totalBlocks).toBe(12);
   const stable = activeSessions();
   await regenerateSchedules();
   expect(activeSessions()).toEqual(stable);
@@ -325,11 +330,16 @@ it('keeps protected subject sessions in place when the plan is regenerated and a
   await saveProtectedSubjectIds(['math', 'math']);
   expect(await getProtectedSubjectIds()).toEqual(['math']);
   await saveStudySchedule(id, { ...DEFAULT_EXAM_PREFERENCES, start: 17 * 60 });
-  expect(activeSessions()).toEqual(before);
-  expect(activeTasks().every(task => !task.movable)).toBe(true);
+  // The protected sessions stay exactly where they were (only work still missing is added).
+  for (const session of before) expect(activeSessions()).toContainEqual(session);
+  expect(activeTasks().filter(task => before.some(s => s.id === task.id)).every(task => !task.movable)).toBe(true);
   await saveProtectedSubjectIds([]);
   expect(await getProtectedSubjectIds()).toEqual([]);
-  expect(activeSessions().every(session => session.startMinute === 17 * 60)).toBe(true);
+  const days = [...new Set(activeSessions().map(session => session.date))];
+  for (const date of days) {
+    const sessions = activeSessions().filter(session => session.date === date).sort((a, b) => a.startMinute! - b.startMinute!);
+    expect(sessions[0].startMinute).toBe(17 * 60);
+  }
   expect(activeTasks().every(task => task.movable)).toBe(true);
 });
 
@@ -468,7 +478,8 @@ it('keeps logged study in the daily budget after its plan is deleted', async () 
   db.insert(focusSessions).values({ id: 'history', subjectId: 'math', plannedSessionId: first.id, startedAt: now.getTime(),
     durationSec: 1500, completed: true, updatedAt: now.getTime() }).run();
   await deleteStudyPlan(id);
-  const second = await createExam({ name: 'Next exam', subjectId: 'math', date: addDays(day, 2) });
+  // Low: its 3 h fit in one set a day, so the normal daily goal (100 min) applies.
+  const second = await createExam({ name: 'Next exam', subjectId: 'math', date: addDays(day, 2), difficulty: 1 });
   expect(activeSessions().filter(session => session.planId === second && session.date === day).reduce((sum, session) => sum + session.blocks * 25, 0)).toBeLessThanOrEqual(75);
 });
 
@@ -592,9 +603,9 @@ describe('Free vs Premium', () => {
     jest.setSystemTime(late);
     const result = await regenerateSchedules(late);
     expect(activeSessions().every(s => s.date > day)).toBe(true);
-    expect(result.shortfallByPlan[id]).toBe(4); // today's blocks cannot fit again before the exam
+    expect(result.shortfallByPlan[id]).toBe(12); // Medium's 8 h can't all fit in the 2 evenings left
     const insights = await getPlanInsights(id, late);
-    expect(insights.detailed).toMatchObject({ enoughTime: false, shortfallBlocks: 4, daysLeft: 3 });
+    expect(insights.detailed).toMatchObject({ enoughTime: false, shortfallBlocks: 12, daysLeft: 3 });
   });
 
 });

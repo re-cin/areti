@@ -36,7 +36,7 @@ export function AccountManagementSection() {
           style: 'destructive',
           onPress: async () => {
             try {
-              const count = await clearStudyHistory();
+              const { focus: count } = await clearStudyHistory();
               Alert.alert(
                 'Study history cleared',
                 count === 0 ? 'There were no study logs to clear.' : `${count} study ${count === 1 ? 'log' : 'logs'} erased.`,

@@ -2,20 +2,19 @@ import { Text } from '@/components/ui/Text';
 import { DAY_NAMES, sameDay } from '@/lib/dates';
 import { colors } from '@/theme';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { dotColor } from './plannerColors';
+import type { DayColor } from '@/features/planner/dayColors';
 
-/** One week of day cells. The selected day is filled; days with tasks get a dot. */
+/** One week of day cells. The selected day is filled; days with tasks get a dot, and exam days an EXAM label, in the subject's colour. */
 export function DayRow({
   days,
   selectedDate,
-  markedDays,
-  examDays,
+  dayColors,
   onSelect,
 }: {
   days: number[];
   selectedDate: number;
-  markedDays: Set<number>;
-  examDays: Set<number>;
+  /** See dayColors: the highest-priority subject per day, or the exam's subject on exam days. */
+  dayColors: Map<number, DayColor>;
   onSelect: (day: number) => void;
 }) {
   return (
@@ -24,15 +23,16 @@ export function DayRow({
           const active = sameDay(day, selectedDate);
           const fg = active ? colors.white : colors.ink;
           const date = new Date(day);
+          const mark = dayColors.get(day);
           return (
             <Pressable key={day} onPress={() => onSelect(day)} accessibilityRole="button"
-              accessibilityLabel={`${date.toDateString()}${examDays.has(day) ? ', exam' : ''}`}
+              accessibilityLabel={`${date.toDateString()}${mark?.exam ? ', exam' : ''}`}
               style={[styles.day, active && styles.dayActive]}>
               <Text variant="captionStrong" color={fg}>{DAY_NAMES[date.getDay()]}</Text>
               <Text variant="smallStrong" color={fg}>{date.getDate()}</Text>
-              {examDays.has(day) ? <Text variant="label" color={active ? colors.white : colors.terracottaDark} style={styles.examLabel}>EXAM</Text>
-                : active ? <View style={[styles.dot, { backgroundColor: colors.white }]} />
-                  : markedDays.has(day) && <View style={[styles.dot, { backgroundColor: dotColor }]} />}
+              {mark?.exam ? <Text variant="label" color={active ? colors.white : mark.color} style={styles.examLabel}>EXAM</Text>
+                : mark ? <View style={[styles.dot, { backgroundColor: mark.color }, active && styles.dotOnActive]} />
+                  : active && <View style={[styles.dot, { backgroundColor: colors.white }]} />}
             </Pressable>
           );
         })}
@@ -46,6 +46,7 @@ const styles = StyleSheet.create({
   dayRow: { flexDirection: 'row', justifyContent: 'space-between', padding: 4 },
   day: { width: 42, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   dayActive: { backgroundColor: colors.ink },
-  dot: { width: 5, height: 5, borderRadius: 3, position: 'absolute', bottom: 4 },
+  dot: { width: 6, height: 6, borderRadius: 3, position: 'absolute', bottom: 4 },
+  dotOnActive: { borderWidth: 1, borderColor: colors.white },
   examLabel: { fontSize: 8, lineHeight: 10, letterSpacing: 0 },
 });

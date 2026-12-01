@@ -62,12 +62,17 @@ export function generateSchedule(input: { now: Date; plans: SchedulePlan[]; busy
   // Carry service across days so a small daily goal doesn't always choose the same subject.
   const servedMinutes = new Map<string, number>();
   const lastStudyDates = new Map<string, number>();
+  // Each plan's study days from today until its exam (removed days and days without a study slot left out).
+  const studyDates = new Map<string, number[]>();
   const shares = new Map(plans.map(p => {
     let days = 0;
+    const dates: number[] = [];
     for (let date = today; date < startOfDay(p.examDate); date = addDays(date, 1)) if (eligible(p, date)) {
       days++;
+      dates.push(date);
       lastStudyDates.set(p.id, date);
     }
+    studyDates.set(p.id, dates);
     return [p.id, Math.max(1, p.remainingBlocks * p.focusMin / Math.max(1, days)) * difficultyWeight(p.difficulty)];
   }));
   const used = new Map<string, number>();
@@ -93,15 +98,29 @@ export function generateSchedule(input: { now: Date; plans: SchedulePlan[]; busy
         : []);
     let budget = Math.max(0, input.dailyGoalMin - occupied.reduce((sum, b) => sum + (b.focusMinutes ?? b.endMinute - b.startMinute), 0));
     const blocked = new Set<string>();
-    // One study session per exam per day: an exam's blocks today form a single unbroken Pomodoro
-    // set (at most its focus count). Its remaining blocks go to the following days, not to more
-    // sessions later the same day, so the slot isn't filled hour after hour with one exam.
+    // Every study day gets its even share of what is left: remaining blocks ÷ remaining study days
+    // (rounded up). Usually that is at most one Pomodoro set (focus count) a day. When days were removed
+    // or study fell behind, the share rises above one set: the extra blocks come as another set after a
+    // long break, and the daily goal is raised by exactly that extra so the minimum hours are still met.
+    const quota = new Map<string, number>();
+    for (const p of plans) {
+      const left = remaining.get(p.id) ?? 0;
+      const daysLeft = (studyDates.get(p.id) ?? []).filter(d => d >= date).length;
+      if (!left || !daysLeft || !eligible(p, date)) continue;
+      const share = Math.ceil(left / daysLeft);
+      quota.set(p.id, share);
+      budget += Math.max(0, share - Math.max(1, p.focusCount)) * p.focusMin;
+    }
+    // An exam's blocks today form unbroken Pomodoro sets (at most its focus count each). A set that
+    // has started is finished before anything else; a second set only follows a full one.
     const todayBlocks = new Map<string, number>();
+    const midSet = (p: SchedulePlan) => (todayBlocks.get(p.id) ?? 0) % Math.max(1, p.focusCount) !== 0;
     const canStudyToday = (p: SchedulePlan) => {
       const done = todayBlocks.get(p.id) ?? 0;
-      if (done === 0) return true;
+      if (done >= (quota.get(p.id) ?? 0)) return false;
+      if (!midSet(p)) return true;
       const last = sessions[sessions.length - 1];
-      return previous?.id === p.id && last?.date === date && last.planId === p.id && done < Math.max(1, p.focusCount);
+      return previous?.id === p.id && last?.date === date && last.planId === p.id;
     };
     while (true) {
       const candidates = plans.filter(p => eligible(p, date) && !blocked.has(p.id) && (remaining.get(p.id) ?? 0) > 0
@@ -123,16 +142,17 @@ export function generateSchedule(input: { now: Date; plans: SchedulePlan[]; busy
         if (Number.isFinite(slot.start)) return true;
         blocked.add(slot.plan.id);
         return false;
-      }).sort((a, b) => Number((todayBlocks.get(b.plan.id) ?? 0) > 0) - Number((todayBlocks.get(a.plan.id) ?? 0) > 0) // finish the current set first
+      }).sort((a, b) => Number(midSet(b.plan)) - Number(midSet(a.plan)) // finish the current set first
         || Number(lastStudyDates.get(b.plan.id) === date) - Number(lastStudyDates.get(a.plan.id) === date)
-        || a.start - b.start
+        || a.start - b.start // never skip past free time
+        || difficultyWeight(b.plan.difficulty) - difficultyWeight(a.plan.difficulty) // then harder exams first
         || (servedMinutes.get(a.plan.id) ?? 0) / shares.get(a.plan.id)! - (servedMinutes.get(b.plan.id) ?? 0) / shares.get(b.plan.id)!
         || a.plan.examDate - b.plan.examDate
         || a.plan.id.localeCompare(b.plan.id));
       if (!candidates.length) break;
-      const { plan, start, gap } = candidates[0];
+      const { plan, start, gap, longBreak } = candidates[0];
       const last = sessions[sessions.length - 1];
-      const continuing = (todayBlocks.get(plan.id) ?? 0) > 0;
+      const continuing = midSet(plan);
       // The set can't continue straight on (a commitment is in the way): today's session ends here.
       if (continuing && start !== cursor + gap) {
         blocked.add(plan.id);
@@ -140,7 +160,7 @@ export function generateSchedule(input: { now: Date; plans: SchedulePlan[]; busy
       }
       if (start - cursor >= LONG_BREAK_MIN) continuous = 0;
       todayBlocks.set(plan.id, (todayBlocks.get(plan.id) ?? 0) + 1);
-      if (continuing) {
+      if (continuing && !longBreak) {
         last.blocks++;
         last.endMinute = start + plan.focusMin;
       } else sessions.push({ planId: plan.id, subjectId: plan.subjectId, date, startMinute: start, endMinute: start + plan.focusMin, blocks: 1 });

@@ -78,15 +78,14 @@ describe('student scheduling', () => {
     expect(result.shortfallBlocks).toBe(6);
   });
 
-  it('shares the daily goal between competing exams without overlapping sessions', () => {
+  it('gives the shared daily time to the harder exam first, without overlapping sessions', () => {
     const result = generateSchedule({ now: today, plans: [plan(), plan({ id: 'science', subjectId: 'science', difficulty: 5 })], busy: [], dailyGoalMin: 100 });
     for (let date = day; date < addDays(day, 3); date = addDays(date, 1)) {
       const sessions = result.sessions.filter(s => s.date === date);
       expect(sessions.reduce((sum, s) => sum + s.blocks * 25, 0)).toBeLessThanOrEqual(100);
-      expect(new Set(sessions.map(s => s.subjectId)).size).toBe(2);
-      for (let i = 1; i < sessions.length; i++) expect(sessions[i].startMinute).toBeGreaterThanOrEqual(sessions[i - 1].endMinute + 5);
+      expect(sessions.map(s => s.subjectId)).toEqual(['science']);
     }
-    expect(result.shortfallBlocks).toBe(12);
+    expect(result.shortfallByPlan).toEqual({ math: 12, science: 0 });
   });
 
   it('keeps fixed commitments and counts their focus time against the daily goal', () => {
@@ -150,33 +149,33 @@ describe('student scheduling', () => {
     expect(result.shortfallBlocks).toBe(0);
   });
 
-  it('gives Low, Medium, and High comparable subjects a 1:2:3 share of limited study time', () => {
+  it('schedules High, then Medium, then Low when time is limited', () => {
     const plans = [1, 3, 5].map(difficulty => plan({ id: String(difficulty), subjectId: String(difficulty), difficulty,
-      start: 9 * 60, end: 15 * 60, examDate: addDays(day, 1), remainingBlocks: 30 }));
+      start: 9 * 60, end: 15 * 60, examDate: addDays(day, 1), remainingBlocks: 4 }));
     const result = generateSchedule({ now: today, plans, busy: [], dailyGoalMin: 150 });
     const blocks = (id: string) => result.sessions.filter(s => s.planId === id).reduce((sum, s) => sum + s.blocks, 0);
-    expect([blocks('1'), blocks('3'), blocks('5')]).toEqual([1, 2, 3]);
-    expect(result.shortfallBlocks).toBe(84);
+    expect([blocks('5'), blocks('3'), blocks('1')]).toEqual([4, 2, 0]);
+    expect(result.sessions[0].planId).toBe('5');
   });
 
-  it('gives an easier subject time across days even with only one block per day', () => {
-    const result = generateSchedule({ now: today, busy: [], dailyGoalMin: 25, plans: [
-      plan({ id: 'easy', difficulty: 1, examDate: addDays(day, 4), remainingBlocks: 20 }),
-      plan({ id: 'hard', difficulty: 5, examDate: addDays(day, 4), remainingBlocks: 20 }),
+  it('spreads an exam evenly: one share a day, not everything on the first days', () => {
+    const result = generateSchedule({ now: today, busy: [], dailyGoalMin: 100, plans: [
+      plan({ examDate: addDays(day, 4), remainingBlocks: 8 }),
     ] });
-    const blocks = (id: string) => result.sessions.filter(s => s.planId === id).reduce((sum, s) => sum + s.blocks, 0);
-    expect(blocks('hard')).toBe(3);
-    expect(blocks('easy')).toBe(1);
+    expect(result.sessions.map(s => s.blocks)).toEqual([2, 2, 2, 2]);
+    expect(new Set(result.sessions.map(s => s.date)).size).toBe(4);
   });
 
-  it('measures difficulty shares in focus minutes when block lengths differ', () => {
-    const plans = [plan({ id: 'easy', difficulty: 1, focusMin: 25, remainingBlocks: 12 }),
-      plan({ id: 'hard', difficulty: 5, focusMin: 50, remainingBlocks: 6 })]
-      .map(p => ({ ...p, examDate: addDays(day, 1), start: 9 * 60, end: 18 * 60 }));
-    const result = generateSchedule({ now: today, plans, busy: [], dailyGoalMin: 200 });
-    const minutes = (id: string) => result.sessions.filter(s => s.planId === id).reduce((sum, s) => sum + s.blocks * plans.find(p => p.id === id)!.focusMin, 0);
-    expect(minutes('hard')).toBeGreaterThan(minutes('easy'));
-    expect(minutes('hard') + minutes('easy')).toBeLessThanOrEqual(200);
+  it('makes up removed days on the remaining days: another set after a long break', () => {
+    const result = generateSchedule({ now: today, busy: [], dailyGoalMin: 100, plans: [
+      plan({ start: 9 * 60, end: 18 * 60, examDate: addDays(day, 3), remainingBlocks: 12, excluded: [addDays(day, 1)] }),
+    ] });
+    expect(result.shortfallBlocks).toBe(0);
+    for (const date of [day, addDays(day, 2)]) {
+      const sessions = result.sessions.filter(s => s.date === date);
+      expect(sessions.map(s => s.blocks)).toEqual([4, 2]);
+      expect(sessions[1].startMinute - sessions[0].endMinute).toBeGreaterThanOrEqual(30);
+    }
   });
 
   it('uses spare capacity for easier work after the harder target is complete', () => {

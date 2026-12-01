@@ -4,9 +4,10 @@ import type { ExpressionId } from '@/features/pet';
 import { colors } from '@/theme';
 import { FACE_BOX, GhostFace } from './GhostFace';
 
-const THUMB = require('../../../assets/images/pet/reti-thumb.png');
+// Frame 1 of reti-blank, cropped (320 × 337, sharp up to ~160 pt wide on 2× screens).
+const THUMB = require('../../../assets/images/pet/reti-still.png');
 
-/** Where the thumbnail image sits on the 360 body canvas (it's frame 1 of reti-blank, cropped). */
+/** Where the still image sits on the 360 body canvas (it's frame 1 of reti-blank, cropped). */
 const CROP = { x: 19, y: 11, w: 320, h: 337 } as const;
 
 type Props = {
@@ -38,3 +39,6 @@ export function MiniGhost({ expression, bodyColor = colors.ink, blank = false, w
     </View>
   );
 }
+
+/** Height of the still ghost for a given width. */
+export const stillHeight = (width: number) => (CROP.h * width) / CROP.w;

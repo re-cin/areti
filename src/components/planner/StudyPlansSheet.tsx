@@ -7,6 +7,8 @@ import { NeoButton } from '@/components/ui/NeoButton';
 import { Text } from '@/components/ui/Text';
 import { borders, colors, radii, spacing } from '@/theme';
 import { usePreferences } from '@/features/preferences/preferencesStore';
+import { Segmented, type SegmentOption } from '@/components/ui/Segmented';
+import { useState } from 'react';
 
 export type StudyPlanListItem = {
   id: string;
@@ -14,7 +16,15 @@ export type StudyPlanListItem = {
   subject: string;
   color: string;
   examDate: number;
+  /** When the exam was set (epoch ms). */
+  createdAt: number;
 };
+
+type Order = 'upcoming' | 'created';
+const ORDER_OPTIONS: SegmentOption<Order>[] = [
+  { key: 'upcoming', label: 'Upcoming' },
+  { key: 'created', label: 'Date created' },
+];
 
 const formatDate = (ts: number, format: string) => {
   const date = new Date(ts);
@@ -53,6 +63,10 @@ export function StudyPlansSheet({
   onCreate: () => void;
 }) {
   const dateFormat = usePreferences(s => s.preferences.dateFormat);
+  // Upcoming: nearest exam on top. Date created: newest first.
+  const [order, setOrder] = useState<Order>('upcoming');
+  const sorted = [...plans].sort((a, b) =>
+    order === 'upcoming' ? a.examDate - b.examDate || a.createdAt - b.createdAt : b.createdAt - a.createdAt || a.examDate - b.examDate);
 
   return (
     <Modal
@@ -76,14 +90,21 @@ export function StudyPlansSheet({
           </Text>
         </View>
 
+        {plans.length > 1 && (
+          <View style={styles.order}>
+            <Text variant="caption" color={colors.muted}>Sort by</Text>
+            <Segmented options={ORDER_OPTIONS} value={order} onChange={setOrder} />
+          </View>
+        )}
+
         <ScrollView contentContainerStyle={styles.list}>
           {!plans.length && (
             <Text color={colors.muted}>
-              No study plans. Set an exam to create one.
+              No upcoming exams. Set an exam to create a study plan.
             </Text>
           )}
 
-          {plans.map(plan => (
+          {sorted.map(plan => (
             <View key={plan.id} style={styles.plan}>
               <Pressable
                 onPress={() => onView(plan.id)}
@@ -154,6 +175,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  order: {
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.md,
+    gap: spacing.xs,
   },
   list: {
     paddingHorizontal: spacing.xl,

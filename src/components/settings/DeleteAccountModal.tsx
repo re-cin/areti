@@ -12,14 +12,17 @@ type Props = {
   deleting?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Defaults are for deleting the account; Clear all app data reuses this popup with its own text. */
+  title?: string;
+  message?: string;
 };
 
 /** Final check before deleting the account: the user must type DELETE. */
-export function DeleteAccountModal({ visible, deleting, onCancel, onConfirm }: Props) {
-  return <DeleteAccountForm key={String(visible)} visible={visible} deleting={deleting} onCancel={onCancel} onConfirm={onConfirm} />;
+export function DeleteAccountModal(props: Props) {
+  return <DeleteAccountForm key={String(props.visible)} {...props} />;
 }
 
-function DeleteAccountForm({ visible, deleting, onCancel, onConfirm }: Props) {
+function DeleteAccountForm({ visible, deleting, onCancel, onConfirm, title, message }: Props) {
   const [text, setText] = useState('');
 
   const ready = text.trim() === CONFIRM_WORD && !deleting;
@@ -29,10 +32,9 @@ function DeleteAccountForm({ visible, deleting, onCancel, onConfirm }: Props) {
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <Pressable style={StyleSheet.absoluteFill} onPress={deleting ? undefined : onCancel} accessibilityLabel="Close" />
         <NeoBox backgroundColor={colors.white} style={styles.card}>
-          <Text style={styles.title}>Delete your account?</Text>
+          <Text style={styles.title}>{title ?? 'Delete your account?'}</Text>
           <Text style={styles.body}>
-            This permanently deletes your account, study streaks, tasks, focus history and profile picture on every
-            phone. This cannot be undone.
+            {message ?? 'This permanently deletes your account, study streaks, tasks, focus history and profile picture on every phone. This cannot be undone.'}
           </Text>
           <Text style={styles.label}>
             Type <Text style={styles.word}>{CONFIRM_WORD}</Text> to confirm

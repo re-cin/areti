@@ -1,7 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
-import { EXPRESSIONS, type ExpressionInfo } from '@/features/pet';
+import { EXPRESSIONS, type ExpressionId, type ExpressionInfo } from '@/features/pet';
 import { colors, fonts, spacing } from '@/theme';
 import { MiniGhost } from './MiniGhost';
 
@@ -9,16 +9,18 @@ type Props = {
   level: number;
   unlockedCount: number;
   totalCount: number;
+  /** Tap an unlocked tile: Reti plays that expression for 3 seconds. */
+  onPreview?: (id: ExpressionId) => void;
 };
 
 const COLUMNS = 4;
 const GAP = 10;
 
 /**
- * "Expressions · 5 of 8" card with a 4-column grid of tiles. Display only: tiles can't be tapped and
- * none is highlighted (admins try expressions out on the admin site's Test Reti page).
+ * "Expressions · 5 of 8" card with a 4-column grid of tiles. Tapping an unlocked tile plays that
+ * expression on Reti for 3 seconds, then he goes back to his real mood. Locked tiles can't be tapped.
  */
-export function ExpressionsGrid({ level, unlockedCount, totalCount }: Props) {
+export function ExpressionsGrid({ level, unlockedCount, totalCount, onPreview }: Props) {
   // Pad the last row so tiles keep their width.
   const filler = (COLUMNS - (EXPRESSIONS.length % COLUMNS)) % COLUMNS;
   return (
@@ -31,9 +33,15 @@ export function ExpressionsGrid({ level, unlockedCount, totalCount }: Props) {
       </View>
       <View style={styles.grid}>
         {EXPRESSIONS.map((e) => (
-          <View key={e.id} style={styles.cell}>
+          <Pressable
+            key={e.id}
+            style={({ pressed }) => [styles.cell, pressed && { opacity: 0.6 }]}
+            disabled={!onPreview || level < e.unlockLevel}
+            onPress={() => onPreview?.(e.id)}
+            accessibilityRole="button"
+            accessibilityHint={level < e.unlockLevel ? undefined : 'Shows this expression on Reti for 3 seconds'}>
             <Tile info={e} locked={level < e.unlockLevel} />
-          </View>
+          </Pressable>
         ))}
         {Array.from({ length: filler }, (_, i) => (
           <View key={`f${i}`} style={styles.cell} />

@@ -1,5 +1,5 @@
 import { getEntitlements } from '@/features/planner/examsRepo';
-import { clearStudyHistory as clearStudyHistoryRows } from '@/db/queries/privacy';
+import { clearAllData as clearAllDataRows, clearStudyHistory as clearStudyHistoryRows, clearSubjects as clearSubjectsRows } from '@/db/queries/privacy';
 import { refreshSessionReminders } from '@/features/timer/reminders';
 import { getGhost } from '@/features/pet/petRepo';
 import { eq, isNull } from 'drizzle-orm';
@@ -9,6 +9,7 @@ import { saveDisplayName } from '@/db/queries/profile';
 import { AuthError } from '@/lib/auth';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 import { bumpData } from '@/stores/dataVersion';
+import { DEFAULT_PREFERENCES, usePreferences } from '@/features/preferences/preferencesStore';
 
 export type Profile = {
   /** Supabase user id ('' when signed out). */
@@ -109,16 +110,44 @@ export async function exportAllData(): Promise<string> {
   return JSON.stringify(data, null, 2);
 }
 
-/**
- * "Clear study history": erases all tasks, scheduled Pomodoro sessions and logged focus time
- * (see db/queries/privacy), so statistics, the streak and Reti's level and XP start again.
- * Exams go too (see db/queries/privacy). Subjects and settings stay.
- * Returns how many focus sessions were erased.
- */
-export async function clearStudyHistory(): Promise<number> {
-  const count = await clearStudyHistoryRows();
+/** After a clear: redraw every screen, drop reminders for what's gone, and save Reti's recomputed level/XP. */
+function afterClear() {
   bumpData();
-  void refreshSessionReminders(); // nothing left to remind about
-  void getGhost().catch(() => {}); // saves the reset level/XP on the ghost row (and its cloud copy)
+  void refreshSessionReminders();
+  void getGhost().catch(() => {});
+}
+
+/** "Clear study history": finished tasks and logged focus time only (see db/queries/privacy). */
+export async function clearStudyHistory() {
+  const result = await clearStudyHistoryRows();
+  afterClear();
+  return result;
+}
+
+/** "Clear subjects": every subject and the exams, tasks and sessions that use them. Returns how many subjects. */
+export async function clearSubjects() {
+  const count = await clearSubjectsRows();
+  afterClear();
   return count;
+}
+
+/**
+ * "Clear all app data": everything the user made, Reti starts over and every setting goes back to
+ * its default. The account, sign-in and Premium stay.
+ */
+export async function clearAllData() {
+  const removed = await clearAllDataRows();
+  usePreferences.setState({ preferences: DEFAULT_PREFERENCES, hydrated: true }); // the store holds them in memory
+  afterClear();
+  // Settings have no "deleted" mark to sync, so remove them on the account too (and, live, on other
+  // phones). Best effort: if it fails, they stay only on the server and this phone still starts fresh.
+  if (supabaseConfigured && removed.length) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const userId = data.session?.user.id;
+      if (userId) await supabase.from('settings').delete().eq('user_id', userId).in('key', removed);
+    } catch (error) {
+      console.warn('[clearAllData] Could not remove settings on the account', error);
+    }
+  }
 }

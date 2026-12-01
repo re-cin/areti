@@ -67,7 +67,7 @@ const SLIDES: Slide[] = [
   },
 ];
 
-const MASCOT = require('../../../assets/images/areti-mascot.png');
+import { RetiStill } from '@/components/pet/RetiStill';
 /** Mascot size and spot on the sign in screen (src/app/auth.tsx), so the hand-off is seamless. */
 const MASCOT_W = 105;
 const MASCOT_H = 123;
@@ -253,13 +253,13 @@ export default function Intro() {
       </Animated.View>
 
       {/* Reti, for the finish animation (invisible until then) */}
-      <Animated.Image
-        source={MASCOT}
+      <Animated.View
         pointerEvents="none"
         style={[styles.mascot, mascotStyle]}
         accessibilityElementsHidden
-        importantForAccessibility="no"
-      />
+        importantForAccessibility="no-hide-descendants">
+        <RetiStill width={MASCOT_W} height={MASCOT_H} />
+      </Animated.View>
     </View>
   );
 }

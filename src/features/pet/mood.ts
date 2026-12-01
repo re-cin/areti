@@ -9,7 +9,7 @@ import type {
 } from './types';
 
 /** An exam this many days away (or fewer) counts as "near". */
-export const EXAM_NEAR_DAYS = 3;
+export const EXAM_NEAR_DAYS = 1; // nervous for the whole day before an exam
 
 /**
  * The ghost gets tired only after more than this much study in one day (7 hours), whatever the
@@ -57,7 +57,7 @@ export function matrixMood(momentum: number, progress: number): MatrixMood {
 }
 
 export function isExamNear(examInDays: number | null): boolean {
-  return examInDays !== null && examInDays >= 0 && examInDays <= EXAM_NEAR_DAYS;
+  return examInDays !== null && examInDays >= 1 && examInDays <= EXAM_NEAR_DAYS;
 }
 
 /**

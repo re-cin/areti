@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { router } from 'expo-router';
@@ -7,7 +7,7 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { NeoButton } from '@/components/ui/NeoButton';
 import { colors, fonts } from '@/theme';
 
-const GHOST = require('../../../assets/images/welcome-ghost.png');
+import { RetiStill } from '@/components/pet/RetiStill';
 
 /** How far the curved bottom of the teal header dips below its straight sides. */
 const CURVE_DEPTH = 89;
@@ -37,7 +37,7 @@ export default function Welcome() {
           </Svg>
         )}
 
-        <Image source={GHOST} style={styles.ghost} accessibilityLabel="Reti the ghost" />
+        <RetiStill width={281} height={230} style={styles.ghost} />
         <Text style={styles.welcome}>Welcome to</Text>
         <View style={styles.wordmark}>
           {/* The wordmark cuts small shapes in its background color, so pass the header teal. */}
@@ -88,8 +88,7 @@ const styles = StyleSheet.create({
     paddingBottom: 44,
   },
   ghost: {
-    width: 281,
-    height: 281,
+    marginBottom: 20,
   },
   welcome: {
     fontFamily: fonts.semiBold,

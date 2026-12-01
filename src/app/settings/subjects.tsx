@@ -5,6 +5,7 @@ import { Pressable, TextInput, View } from 'react-native';
 
 import { NewSubjectSheet } from '@/components/planner/NewSubjectSheet';
 import { EditNameModal } from '@/components/settings/EditNameModal';
+import { SUBJECT_NAME_TAKEN, subjectNameTaken } from '@/features/subjects/subjectName';
 import { SettingsScaffold } from '@/components/settings/SettingsScaffold';
 import { SubjectColorModal } from '@/components/settings/SubjectColorModal';
 import { NeoBox } from '@/components/ui/NeoBox';
@@ -257,6 +258,7 @@ export default function SubjectsScreen() {
         initialName={renaming?.name ?? ''}
         onCancel={() => setRenaming(null)}
         onSave={saveName}
+        validate={(name) => (subjectNameTaken(name, subjects, renaming?.id) ? SUBJECT_NAME_TAKEN : null)}
       />
 
       {/* Color modal */}

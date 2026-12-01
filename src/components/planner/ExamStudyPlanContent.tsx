@@ -1,5 +1,6 @@
 import { Icon } from '@/components/ui/Icon';
 import { MONTHS } from '@/lib/dateHelpers';
+import { studyGoalHours } from '@/features/planner/rules';
 import { NeoBox } from '@/components/ui/NeoBox';
 import { NeoButton } from '@/components/ui/NeoButton';
 import { PlanAccessCard, type StudyPlanAccess } from '@/components/planner/PlanAccessCard';
@@ -8,6 +9,7 @@ import { AudioAmbienceSettings } from '@/components/planner/AudioAmbienceSetting
 import { Text } from '@/components/ui/Text';
 import type { ExamPreferences } from '@/features/planner/examsRepo';
 import { studyWindows } from '@/features/planner/engine';
+import { textOn, type DayColor } from '@/features/planner/dayColors';
 import { addDays, monthLabel, startOfDay, startOfWeek } from '@/lib/dates';
 import { formatDuration, formatTime } from '@/lib/format';
 import { borders, colors, fonts, radii, spacing } from '@/theme';
@@ -26,6 +28,10 @@ type SettingKey = 'focusCount' | 'focusMin' | 'breakMin' | 'longBreakMin' | 'dai
 export type ExamStudyPlanContentProps = {
   title: string; subjectName: string; subjectColor: string; difficulty: number;
   examDate: number; today: number; selectedDate: number;
+  /** Any day in the month the calendar shows. Moving months changes only this, not the selected day. */
+  calendarMonth: number;
+  /** Subject colour per day: study sessions and exam days (see dayColors). */
+  dayColors: Map<number, DayColor>;
   prefs: ExamPreferences; excluded: number[]; editingDates: boolean; extraOpen: boolean;
   sessions: StudyPlanCard[]; shortfall: number; error: string; status: string;
   saving: boolean; loadingPreview: boolean; protectedCount: number;
@@ -69,7 +75,7 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
   const dateFormat = usePreferences(s => s.preferences.dateFormat);
   // The whole month of the selected date: every week that has one of its days (5 or 6 rows).
   // Days of the neighbouring months that fill the first and last rows are shown faded.
-  const shown = new Date(p.selectedDate);
+  const shown = new Date(p.calendarMonth);
   const monthStart = new Date(shown.getFullYear(), shown.getMonth(), 1).getTime();
   const monthEnd = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getTime();
   const first = startOfWeek(monthStart);
@@ -97,6 +103,9 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
       <View style={styles.configuration}>
         <Text variant="small" style={styles.label}>Difficulty</Text>
         <Segmented options={difficultyOptions} value={String(p.difficulty <= 2 ? 1 : p.difficulty >= 4 ? 5 : 3)} onChange={value => actions.difficulty(Number(value))} />
+        <Text variant="caption" style={styles.empty}>
+          Study goal: {studyGoalHours(p.difficulty).join('–')} hours before the exam
+        </Text>
         <Text variant="small" style={styles.label}>Exam date</Text>
         <View style={styles.examDateRow}>
           <Pressable style={styles.examDateControl} onPress={actions.examDate} accessibilityRole="button" accessibilityLabel="Change exam date">
@@ -130,7 +139,7 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
 
         <View style={styles.monthHeader}>
           <Pressable onPress={() => actions.changeCalendar(-1)} hitSlop={12} accessibilityLabel="Previous study dates"><Icon name="chevronLeft" size={17} color={palette.text} /></Pressable>
-          <Text variant="smallStrong">{monthLabel(p.selectedDate)}</Text>
+          <Text variant="smallStrong">{monthLabel(p.calendarMonth)}</Text>
           <Pressable onPress={() => actions.changeCalendar(1)} hitSlop={12} accessibilityLabel="Next study dates"><Icon name="chevronRight" size={17} color={palette.text} /></Pressable>
         </View>
         <View style={styles.weekRow}>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label => <Text key={label} variant="caption" style={styles.weekday}>{label}</Text>)}</View>
@@ -138,12 +147,17 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
           {week.map(date => {
               const included = date >= p.today && studyWindows({ ...prefs, excluded: p.excluded, examDate: p.examDate }, date).length > 0;
             const selected = date === startOfDay(p.selectedDate);
-            const isExam = date === p.examDate;
-            return <Pressable key={date} onPress={() => actions.selectDate(date)} accessibilityRole="button" accessibilityLabel={`${new Date(date).toDateString()}${isExam ? ', exam' : included ? ', study day' : ', no study scheduled'}`} accessibilityState={{ selected }}
-              style={[styles.day, included && styles.includedDay, isExam && styles.examDay, selected && styles.selectedDay, p.editingDates && !included && date >= p.today && date < p.examDate && styles.excludedDay,
+            const mark = p.dayColors.get(date);
+            const isExam = !!mark?.exam;
+            // Editing dates: every included day shows this exam's colour. Otherwise days with sessions or exams show their subject.
+            const fill = p.editingDates ? (included || date === p.examDate ? p.subjectColor : undefined) : mark?.color;
+            const fg = selected ? palette.surface : fill ? textOn(fill) : colors.placeholder;
+            return <Pressable key={date} onPress={() => actions.selectDate(date)} accessibilityRole="button" accessibilityLabel={`${new Date(date).toDateString()}${isExam ? ', exam' : mark ? ', study day' : ', no study scheduled'}`} accessibilityState={{ selected }}
+              style={[styles.day, !!fill && { backgroundColor: fill }, selected && styles.selectedDay, selected && !!fill && { borderColor: fill },
+                p.editingDates && !included && date >= p.today && date < p.examDate && styles.excludedDay,
                 (date < monthStart || date > monthEnd) && !selected && styles.otherMonthDay]}>
-              <Text variant="captionStrong" color={selected || isExam ? palette.surface : included ? palette.text : colors.placeholder}>{new Date(date).getDate()}</Text>
-              {isExam && <Text variant="label" color={palette.surface} style={styles.examLabel}>EXAM</Text>}
+              <Text variant="captionStrong" color={fg}>{new Date(date).getDate()}</Text>
+              {(isExam || (p.editingDates && date === p.examDate)) && <Text variant="label" color={fg} style={styles.examLabel}>EXAM</Text>}
               {selected && !isExam && <View style={styles.selectedDot} />}
             </Pressable>;
           })}
@@ -172,7 +186,7 @@ export function ExamStudyPlanContent(p: ExamStudyPlanContentProps) {
             </View>
           </NeoBox>) : <Text variant="caption" style={styles.empty}>{prefs.scope === 'this'
             ? 'No study sessions for this exam yet. Tap Regenerate Schedule to plan them.'
-            : p.selectedDate === p.examDate ? 'Exam day. Your study sessions are scheduled before this date.' : 'No study sessions on this day. Select a purple date to view your plan.'}</Text>}
+            : p.selectedDate === p.examDate ? 'Exam day. Your study sessions are scheduled before this date.' : 'No study sessions on this day. Select a coloured date to view your plan.'}</Text>}
           {prefs.scope === 'all' && <Pressable onPress={actions.protectSubjects} style={styles.protectedRow} accessibilityRole="button">
             <Text variant="caption" style={[styles.quiet, styles.grow]}>Keep existing sessions in place{p.protectedCount ? ` (${p.protectedCount} subjects)` : ''}</Text><Icon name="chevronRight" size={15} color={palette.muted} />
           </Pressable>}
@@ -225,7 +239,7 @@ const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', borderWidth: borders.thin, borderColor: palette.border, borderRadius: radii.pill, backgroundColor: palette.toggle, padding: 3 }, toggleSlot: { flex: 1 }, togglePill: { borderWidth: borders.thin, borderColor: 'transparent', borderRadius: radii.pill, alignItems: 'center', paddingVertical: spacing.xs }, toggleSelected: { borderColor: palette.border, backgroundColor: colors.welcomeTeal },
   scopeHint: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15, textAlign: 'center', color: palette.muted, paddingHorizontal: spacing.xs }, quiet: { color: palette.muted, fontFamily: fonts.medium }, divider: { backgroundColor: palette.divider, height: 1, marginVertical: spacing.xs },
   monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingVertical: spacing.sm }, weekRow: { flexDirection: 'row', gap: spacing.xs + 1 }, weekday: { flex: 1, fontSize: 10, fontFamily: fonts.medium, textAlign: 'center', color: palette.quiet },
-  day: { flex: 1, minWidth: 0, height: 40, borderWidth: 1, borderColor: palette.border, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface }, includedDay: { backgroundColor: palette.calendar }, examDay: { backgroundColor: palette.calendar }, selectedDay: { backgroundColor: palette.text, borderColor: palette.calendar, borderWidth: borders.thick }, excludedDay: { opacity: 0.55 }, otherMonthDay: { opacity: 0.35 }, examLabel: { fontSize: 7, lineHeight: 9, letterSpacing: 0 }, selectedDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: palette.surface, position: 'absolute', bottom: 5 },
+  day: { flex: 1, minWidth: 0, height: 40, borderWidth: 1, borderColor: palette.border, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface }, selectedDay: { backgroundColor: palette.text, borderColor: palette.calendar, borderWidth: borders.thick }, excludedDay: { opacity: 0.55 }, otherMonthDay: { opacity: 0.35 }, examLabel: { fontSize: 7, lineHeight: 9, letterSpacing: 0 }, selectedDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: palette.surface, position: 'absolute', bottom: 5 },
   editFooter: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs }, smallButton: { backgroundColor: colors.welcomeTeal, borderWidth: borders.thin, borderColor: palette.border, borderRadius: radii.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, backgroundColor: colors.splash, borderRadius: spacing.xs, padding: spacing.md, marginBottom: spacing.xs }, summaryDate: { flex: 1, color: palette.muted, fontSize: 12 }, countdown: { fontSize: 11, lineHeight: 14, textAlign: 'right' },
   sessionList: { gap: spacing.sm }, session: { flexDirection: 'row', alignItems: 'center', padding: spacing.sm, borderWidth: 1, borderColor: palette.border }, sessionTime: { width: 46, alignItems: 'center', paddingRight: spacing.sm }, timeText: { fontSize: 11 }, durationText: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, color: palette.muted }, sessionDetails: { flex: 1, borderLeftWidth: 3, paddingLeft: spacing.md, gap: spacing.xs }, sessionTitle: { fontSize: 12, lineHeight: 16 }, sessionDate: { fontSize: 10, lineHeight: 13, color: palette.muted }, sessionSubject: { alignSelf: 'flex-start', borderRadius: radii.pill, borderWidth: 0.5, borderColor: palette.border, paddingHorizontal: spacing.xs + 2, paddingVertical: 1 }, sessionSubjectText: { fontSize: 8, lineHeight: 11, letterSpacing: 0.2 }, protectedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md, borderBottomWidth: 1, borderColor: palette.divider, gap: spacing.sm }, empty: { color: palette.muted, fontFamily: fonts.medium, fontSize: 12, paddingVertical: spacing.sm },
