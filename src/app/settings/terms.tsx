@@ -1,56 +1,71 @@
 
-import { ScrollView, View } from 'react-native';
+import Constants from 'expo-constants';
+import { Pressable, ScrollView, View } from 'react-native';
+import { emailSupport, SUPPORT_EMAIL } from '@/lib/support';
 
 import { SettingsScaffold } from '@/components/settings/SettingsScaffold';
 import { NeoBox } from '@/components/ui/NeoBox';
 import { Text } from '@/components/ui/Text';
 import { colors, fonts, spacing } from '@/theme';
 
-const sections = [
+/** Last time these terms changed: update it with the text. */
+const LAST_UPDATED = 'December 2, 2026';
+
+const sections: { title: string; content: string; email?: boolean }[] = [
   {
-    title: '1. Acceptance of Terms',
+    title: '1. Accepting these terms',
     content:
-      'By accessing and using Areté, you agree to follow these Terms and Conditions. If you do not agree with these terms, please discontinue using the application.',
+      'By creating an account or using areti, you agree to these Terms and Conditions. If you do not agree, please stop using the app. If you are under the age where you can agree to terms like these where you live, a parent or guardian must agree on your behalf.',
   },
   {
-    title: '2. About Areté',
+    title: '2. What areti is',
     content:
-      'Areté is a productivity and study companion application designed to help users manage their study sessions, organize tasks, track progress, and develop better study habits through its available features.',
+      'areti is a study companion. It lets you add subjects and exams, plans Pomodoro study sessions before your exams, times your focus sessions, tracks your study statistics and streak, and grows a virtual pet, Reti, as you study.',
   },
   {
-    title: '3. User Accounts',
+    title: '3. Your account',
     content:
-      'You are responsible for maintaining the accuracy of the information associated with your account and keeping your login credentials secure. You should notify the appropriate support channel if you become aware of unauthorized access to your account.',
+      'You need an account to use areti. Please give a valid email address, keep your password private, and do not let others use your account. You are responsible for what happens in your account. If you think someone else has access to it, change your password and contact us.',
   },
   {
-    title: '4. Acceptable Use',
+    title: '4. Using areti fairly',
     content:
-      'You agree to use Areté for its intended purposes and not misuse, disrupt, or attempt to interfere with the application, its services, or other users.',
+      'Use areti for your own studying. Do not try to break, overload or get around how the app works, access other people’s accounts or data, or use the app for anything unlawful. Do not upload a profile picture or enter names that are offensive or that you have no right to use.',
   },
   {
-    title: '5. Application Features',
+    title: '5. Your study data',
     content:
-      'Areté provides productivity tools such as focus timers, planners, subject management, and progress tracking. Features and functionality may change, improve, or become temporarily unavailable as the application is updated.',
+      'areti stores what you enter and do in the app: your subjects, exams, tasks, study plans and sessions, focus history, Reti’s progress, your settings, and your profile name, email and picture. It is saved on your phone and synced to your account so it is there when you sign in on another phone. It is used to run areti’s features. You can export a copy, clear parts of it or all of it in Settings › Data & Privacy, and delete your account in Settings › Account.',
   },
   {
-    title: '6. User Information and Content',
+    title: '6. Premium and payments',
     content:
-      'You are responsible for the information and content you enter into Areté. Please avoid submitting information that you do not have permission to share. The handling of personal information is described in the application’s Data & Privacy section.',
+      'Premium adds features such as unlimited study schedule generations, automatic schedule updates and automatic rescheduling of missed sessions. It is sold for a week, a month or a year at the prices shown in the app, with a lower price for students where offered. You pay once for the period through PayPal, on PayPal’s own page; areti never sees your card or bank details. Premium does not renew automatically: it ends when the period ends, and the app reminds you before it does. If something goes wrong with a payment, contact us.',
   },
   {
-    title: '7. Service Availability',
+    title: '7. Study plans are a guide',
     content:
-      'Although we aim to keep Areté available and functioning properly, uninterrupted access cannot be guaranteed. Maintenance, technical issues, or updates may temporarily affect certain features.',
+      'Study schedules, goals and reminders are suggestions to help you plan. They do not guarantee any grade or exam result, and you are responsible for checking your own exam dates and deciding how to prepare.',
   },
   {
-    title: '8. Updates to These Terms',
+    title: '8. Availability and changes to areti',
     content:
-      'These Terms and Conditions may be revised as Areté develops. Updated terms will be made available within the application. Continued use of the application after changes are published indicates acceptance of the revised terms.',
+      'We work to keep areti running and your data safe, but we cannot promise the app will always be available or free of errors. Features may change, improve or be removed as the app develops, and syncing needs an internet connection.',
   },
   {
-    title: '9. Contact and Support',
+    title: '9. Ending your use',
     content:
-      'If you have questions or concerns regarding these Terms and Conditions, please refer to the Help & Support section of Areté.',
+      'You can stop using areti at any time and delete your account in Settings › Account, which deletes your data on every phone. We may suspend an account that breaks these terms.',
+  },
+  {
+    title: '10. Changes to these terms',
+    content:
+      'We may update these terms as areti develops. The date at the top shows when they last changed. If you keep using areti after an update, you accept the new terms.',
+  },
+  {
+    title: '11. Contact us',
+    content: 'Questions about these terms, your account or a payment? Email the areti team:',
+    email: true,
   },
 ];
 
@@ -74,17 +89,17 @@ export default function TermsScreen() {
               fontSize: 20,
             }}
           >
-            Welcome to Areté!
+            Welcome to areti!
           </Text>
 
           <Text>
-            Please read these Terms and Conditions carefully before using
-            the application. They explain the general rules and expectations
-            when using Areté.
+            Please read these terms before using areti. They explain what the
+            app does, what we expect from you, how your data and Premium
+            payments work, and how to reach us.
           </Text>
 
           <Text variant="caption" color={colors.ink}>
-            Version 1.0.0
+            Last updated {LAST_UPDATED}
           </Text>
         </NeoBox>
 
@@ -114,12 +129,19 @@ export default function TermsScreen() {
             >
               {section.content}
             </Text>
+            {section.email && (
+              <Pressable onPress={() => emailSupport('areti terms')} accessibilityRole="link" accessibilityLabel={`Email ${SUPPORT_EMAIL}`} hitSlop={8}>
+                <Text style={{ fontFamily: fonts.semiBold, textDecorationLine: 'underline' }} color={colors.tealText}>
+                  {SUPPORT_EMAIL}
+                </Text>
+              </Pressable>
+            )}
           </NeoBox>
         ))}
 
         <View style={{ alignItems: 'center', paddingTop: spacing.md }}>
           <Text variant="caption" color={colors.muted}>
-            Areté · Version 1.0.0
+            areti · Version {Constants.expoConfig?.version ?? '1.0.0'}
           </Text>
         </View>
       </ScrollView>
