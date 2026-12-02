@@ -34,6 +34,7 @@ export default function UserSettingsScreen() {
   return (
     <SettingsScaffold
       title="User Settings"
+      zoomIn
       footer={
         <Text variant="caption" color={colors.muted} style={{ textAlign: 'center', paddingTop: spacing.xl }}>
           areti v{version}

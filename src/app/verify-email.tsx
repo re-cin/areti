@@ -1,3 +1,4 @@
+import { useBack } from '@/components/ui/OverlayScreen';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ const RESEND_AFTER = 60;
  * Entering it confirms the email and signs in. Opened from app/auth.tsx with ?email=.
  */
 export default function VerifyEmail() {
+  const goBack = useBack();
   const insets = useSafeAreaInsets();
   const { email = '' } = useLocalSearchParams<{ email?: string }>();
   const { scrollRef, onScroll, onFocus, keyboardPadding } = useKeyboardAwareScroll();
@@ -126,7 +128,7 @@ export default function VerifyEmail() {
                 {resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
               </Text>
             </Pressable>
-            <Pressable onPress={() => router.back()} hitSlop={8}>
+            <Pressable onPress={goBack} hitSlop={8}>
               <Text style={styles.link}>Use a different email</Text>
             </Pressable>
           </View>

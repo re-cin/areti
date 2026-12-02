@@ -1,3 +1,4 @@
+import { useBack } from '@/components/ui/OverlayScreen';
 import { ExamStudyPlanContent, type StudyPlanCard } from '@/components/planner/ExamStudyPlanContent';
 import { ProtectedSubjectsSheet } from '@/components/planner/ProtectedSubjectsSheet';
 import type { StudyPlanAccess } from '@/components/planner/PlanAccessCard';
@@ -30,6 +31,7 @@ type Exam = NonNullable<Awaited<ReturnType<typeof getExam>>>;
 const loadExams = async () => examsQuery();
 
 export default function ExamStudyPlanScreen() {
+  const goBack = useBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const deletion = useStudyPlanDeletion(() => router.dismissTo('/planner'));
   const { subjects, byId } = useSubjects();
@@ -230,7 +232,7 @@ export default function ExamStudyPlanScreen() {
       access={access}
       saving={saving || deletion.busy} deleting={deletion.busy} loadingPreview={loadingPreview} protectedCount={protectedIds.length}
       actions={{
-        back: () => router.back(), settings: () => router.push('/settings'),
+        back: goBack, settings: () => router.push('/settings'),
         subject: () => router.push({ pathname: '/planner/set-exam', params: { id } }),
         difficulty: changeDifficulty, examDate: pickExamDate, preferences: () => router.push('/settings/preferences'),
         scope: scope => setPrefs(p => ({ ...p, scope })),

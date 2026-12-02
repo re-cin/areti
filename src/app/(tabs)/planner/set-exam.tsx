@@ -1,3 +1,4 @@
+import { useBack } from '@/components/ui/OverlayScreen';
 import { MONTHS } from '@/lib/dateHelpers';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { NeoButton } from '@/components/ui/NeoButton';
@@ -38,6 +39,7 @@ function formatExamDate(ts: number, format: string) {
 }
 
 export default function SetExamScreen() {
+  const goBack = useBack();
   const today = useToday();
   const dateFormat = usePreferences(s => s.preferences.dateFormat);
   const { id: editingId } = useLocalSearchParams<{ id?: string }>();
@@ -89,7 +91,7 @@ export default function SetExamScreen() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.cap} />
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to planner">
+        <Pressable onPress={goBack} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to planner">
           <Ionicons name="chevron-back" size={22} color={colors.ink} />
           <Text variant="title" style={styles.title}>{editingId ? 'Edit Exam' : 'Set Exam'}</Text>
         </Pressable>

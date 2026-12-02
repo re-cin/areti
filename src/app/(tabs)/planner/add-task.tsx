@@ -24,7 +24,7 @@ import { playChime } from '@/features/audio/playChime';
 import { DEFAULT_POMODORO, loadPomodoroSettings } from '@/features/timer/pomodoroSettings';
 import { setTaskDraft } from '@/features/planner/pendingTask';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
@@ -111,6 +111,14 @@ export default function AddTaskScreen() {
       if (finished) runOnJS(goBack)();
     }));
   };
+  // Android's back button / gesture slides out the same way as the back arrow.
+  // (Open pop-ups like the dropdown or New Subject sheet register later, so they close first.)
+  const backPress = useRef(onBackPress);
+  useEffect(() => { backPress.current = onBackPress; });
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { backPress.current(); return true; });
+    return () => sub.remove();
+  }, []);
   
   const { date: dateParam, from, id: editId } = useLocalSearchParams<{ date?: string; from?: string; id?: string }>();
   // Opened with ?id= from the Planner's Edit mode: the same form, filled in, saving over the task.

@@ -1,8 +1,9 @@
+import { RetiStill } from '@/components/pet/RetiStill';
+import { useBack } from '@/components/ui/OverlayScreen';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { router } from 'expo-router';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Icon } from '@/components/ui/Icon';
 import { NeoBox } from '@/components/ui/NeoBox';
@@ -55,12 +56,12 @@ const BENEFITS: { label: string; free: boolean }[] = [
   { label: 'Unlimited study scheduler', free: false },
 ];
 
-import { RetiStill } from '@/components/pet/RetiStill';
 const NO_PRICES: PlanPrice[] = [];
 const ROW_HEIGHT = 52;
 const STAR = '#F4A61B';
 
 export default function SubscriptionScreen() {
+  const goBack = useBack();
   const insets = useSafeAreaInsets();
   const [plan, setPlan] = useState<PlanType>('yearly');
   const [studentDiscount, setStudentDiscount] = useState(false);
@@ -271,7 +272,7 @@ export default function SubscriptionScreen() {
 
       {/* Back button stays put while the page scrolls under it */}
       <Pressable
-        onPress={() => router.back()}
+        onPress={goBack}
         hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel="Back"

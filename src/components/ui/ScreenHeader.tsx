@@ -1,3 +1,4 @@
+import { useBack } from '@/components/ui/OverlayScreen';
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
@@ -42,11 +43,12 @@ export function ScreenHeader(props: Props) {
 function DefaultHeader(props: Props) {
   const { title, back, gearHref } = props;
   const pictureUri = useProfilePicture();
+  const goBack = useBack(); // slides the page out first on overlay screens
   return (
     <View style={{ paddingTop: spacing.sm, gap: spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 40 }}>
         {back ? (
-          <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
+          <Pressable onPress={goBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
             <Icon name="chevronLeft" size={24} strokeWidth={2.5} />
           </Pressable>
         ) : (
@@ -71,6 +73,7 @@ function DefaultHeader(props: Props) {
 /** Ryan's header layout (title row with the underline as a bottom border). */
 function LeadingHeader({ title, leading = 'none', onAvatarPress, trailing }: Props) {
   const pictureUri = useProfilePicture();
+  const goBack = useBack();
   return (
     <View
       style={{
@@ -82,7 +85,7 @@ function LeadingHeader({ title, leading = 'none', onAvatarPress, trailing }: Pro
         borderBottomColor: colors.ink,
       }}>
       {leading === 'back' && (
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Go back">
+        <Pressable onPress={goBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Go back">
           <Icon name="chevron-left" size={24} strokeWidth={2.8} />
         </Pressable>
       )}

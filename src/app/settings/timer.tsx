@@ -1,3 +1,4 @@
+import { useBack } from '@/components/ui/OverlayScreen';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioFocus } from '@/stores/audioFocus';
@@ -52,6 +53,7 @@ const formatDate = (ts: number, format: string) => {
 };
 
 export default function TimerSettingsScreen() {
+  const goBack = useBack();
   const { width } = useWindowDimensions();
   const [form, setForm] = useState<PomodoroSettings>(DEFAULT_POMODORO);
   const [loaded, setLoaded] = useState(false);
@@ -164,7 +166,7 @@ export default function TimerSettingsScreen() {
       router.navigate('/pomodoro');
       return;
     }
-    router.back();
+    goBack();
   };
 
   const interval = (key: keyof typeof POMODORO_LIMITS, label: string, format?: (v: number) => string) => {

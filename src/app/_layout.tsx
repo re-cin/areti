@@ -11,6 +11,7 @@ import { Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold } from '@exp
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import { overlayScreenLayout } from '@/components/ui/OverlayScreen';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,6 +29,9 @@ import { usePreferences } from '@/features/preferences/preferencesStore';
 
 
 SplashScreen.preventAutoHideAsync();
+
+/** Full screens that others open on top of (they don't overlay anything). */
+const BASE = { presentation: 'card', contentStyle: { backgroundColor: colors.page } } as const;
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold });
@@ -130,12 +134,28 @@ useAutomaticSchedule(dbReady);
         <StatusBar style="dark" />
         {/* Background sound during focus + chime when a phase ends */}
         <AudioController enabled={dbReady} />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.page } }}>
+        <Stack
+          screenLayout={overlayScreenLayout}
+          screenOptions={{
+            headerShown: false,
+            // Every screen opened on top slides in from the right over the one below, which stays still
+            // (like Add Task); Back slides just the top screen away (see OverlayScreen). The page
+            // background is drawn by OverlayScreen so it can slide away too.
+            contentStyle: { backgroundColor: 'transparent' },
+            presentation: 'transparentModal',
+            animation: 'slide_from_right',
+          }}>
           {/* Sign in fades its own content in (see auth.tsx), so no slide here. */}
-          <Stack.Screen name="auth" options={{ animation: 'none' }} />
+          <Stack.Screen name="auth" options={{ ...BASE, animation: 'none' }} />
           <Stack.Screen name="forgot-password" />
           <Stack.Screen name="verify-email" />
-          <Stack.Screen name="welcome" options={{ gestureEnabled: false, animation: 'fade' }} />
+          <Stack.Screen name="welcome" options={{ ...BASE, gestureEnabled: false, animation: 'fade' }} />
+          {/* The main tabs are the base screen: they fade in after sign-in or onboarding. */}
+          <Stack.Screen name="(tabs)" options={{ ...BASE, animation: 'fade' }} />
+          <Stack.Screen name="index" options={{ ...BASE, animation: 'none' }} />
+          {/* User Settings (the gear on any tab) fades and zooms in (the zoom is in SettingsScaffold);
+              the pages inside it slide in over it. */}
+          <Stack.Screen name="settings/index" options={{ animation: 'fade' }} />
         </Stack>
         <NoticeDialog />
         {/* "24 hours / 1 hour of Premium left" pop-ups */}
